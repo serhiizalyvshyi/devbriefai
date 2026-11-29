@@ -116,14 +116,14 @@ function buildTextSvg(
   let y = box.y + fontSize;
   const rows = lines
     .map((line) => {
-      const row = `<text x="${box.x}" y="${Math.round(y)}" fill="#E8FBFF" font-family="Arial, Helvetica, sans-serif" font-size="${fontSize}" font-weight="600" text-anchor="start">${escapeXml(line || ' ')}</text>`;
+      const row = `<text x="${box.x}" y="${Math.round(y)}" fill="#E8FBFF" font-family="DejaVu Sans, Noto Sans, Arial, Helvetica, sans-serif" font-size="${fontSize}" font-weight="600" text-anchor="start">${escapeXml(line || ' ')}</text>`;
       y += lineHeight;
       return row;
     })
     .join('\n  ');
 
   const footer = pageLabel
-    ? `<text x="${Math.round(box.x + box.w)}" y="${Math.round(OUTPUT * 0.835)}" fill="#7ED7E8" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="600" text-anchor="end">${escapeXml(pageLabel)}</text>`
+    ? `<text x="${Math.round(box.x + box.w)}" y="${Math.round(OUTPUT * 0.835)}" fill="#7ED7E8" font-family="DejaVu Sans, Noto Sans, Arial, Helvetica, sans-serif" font-size="20" font-weight="600" text-anchor="end">${escapeXml(pageLabel)}</text>`
     : '';
 
   const svg = `<?xml version="1.0" encoding="UTF-8"?>

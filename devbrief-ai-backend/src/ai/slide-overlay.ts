@@ -67,7 +67,7 @@ function buildOverlaySvg(headline: string, subtext?: string): Buffer {
   <rect width="${WIDTH}" height="${HEIGHT}" fill="url(#veil)"/>
   <text
     fill="#ffffff"
-    font-family="Arial, Helvetica, sans-serif"
+    font-family="DejaVu Sans, Noto Sans, Arial, Helvetica, sans-serif"
     font-size="78"
     font-weight="700"
     text-anchor="middle"
@@ -77,7 +77,7 @@ function buildOverlaySvg(headline: string, subtext?: string): Buffer {
     subTspans
       ? `<text
     fill="#f3f4f6"
-    font-family="Arial, Helvetica, sans-serif"
+    font-family="DejaVu Sans, Noto Sans, Arial, Helvetica, sans-serif"
     font-size="40"
     font-weight="500"
     text-anchor="middle"

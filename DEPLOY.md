@@ -1,8 +1,8 @@
-# Deploy DevBrief (Supabase + Railway + Vercel)
+# Deploy DevBrief (Supabase + Render + Vercel)
 
 Monorepo layout:
 
-- `devbrief-ai-backend/` → Railway
+- `devbrief-ai-backend/` → Render (Web Service)
 - `devbrief-ai-frontend/` → Vercel
 - Postgres → Supabase
 
@@ -10,35 +10,42 @@ Keep `AUTO_INGEST`, `AUTO_GENERATE`, and `AUTO_PUBLISH` as `false` unless you in
 
 ## 1. GitHub
 
-Already expected: one private repo with both apps at the root.
+Public monorepo with both apps at the root (secrets only in host env / local `.env`, never in git).
 
 ## 2. Supabase
 
 1. Create a project.
-2. **Project Settings → Database → Connection string**.
-3. Set on Railway:
+2. **Connect → ORM → Prisma** (or Connection string URI).
+3. Set on Render:
 
 | Env | Which string |
 |-----|----------------|
 | `DATABASE_URL` | Transaction pooler (port `6543`), Prisma/pgbouncer style |
 | `DIRECT_URL` | Direct connection (port `5432`) for `prisma migrate deploy` |
 
-Append `?schema=public` if missing. Pooler often needs `?pgbouncer=true&connection_limit=1` (Supabase Prisma docs).
+Append `?schema=public` if missing. Pooler often needs `?pgbouncer=true&connection_limit=1`.
 
-Migrations run automatically on Railway start via `npm run start:prod`.
+Migrations run automatically on Render start via `npm run start:prod`.
 
-## 3. Railway (backend)
+## 3. Render (backend)
 
-1. New project → Deploy from GitHub.
-2. **Root Directory**: `devbrief-ai-backend`.
-3. Builder: Dockerfile (auto-detected).
-4. Add a **Volume** mounted at `/app/uploads` (generated images must survive redeploys; Meta fetches them from `PUBLIC_API_URL`).
-5. Variables (copy from local `.env`, replace DB URLs):
+1. [dashboard.render.com](https://dashboard.render.com) → **New** → **Web Service**.
+2. Connect GitHub repo `devbriefai`.
+3. Settings:
+
+| Field | Value |
+|-------|--------|
+| Root Directory | `devbrief-ai-backend` |
+| Runtime | Docker (uses `Dockerfile`) |
+| Instance | at least a plan that allows a **persistent Disk** if you need images to survive redeploys |
+
+4. **Disk** (recommended): mount path `/app/uploads` (size 1 GB is enough to start). Without a disk, generated images disappear on every redeploy and Instagram/Threads cannot refetch them.
+5. Environment variables (Raw Edit or one-by-one):
 
 ```
 DATABASE_URL=...
 DIRECT_URL=...
-PUBLIC_API_URL=https://YOUR-RAILWAY-DOMAIN
+PUBLIC_API_URL=https://YOUR-SERVICE.onrender.com
 TEXT_PROVIDER=gemini
 IMAGE_PROVIDER=flux
 GEMINI_API_KEY=...
@@ -56,9 +63,9 @@ INSTAGRAM_USER_ID=...
 META_GRAPH_VERSION=v23.0
 ```
 
-6. After the first deploy, copy the public HTTPS domain into `PUBLIC_API_URL` and redeploy once.
+6. Deploy. After the first URL is known, set `PUBLIC_API_URL` to that HTTPS origin (no trailing slash) and redeploy once.
 
-Railway sets `PORT` automatically; do not force `API_PORT`.
+Render sets `PORT` automatically; do not set `API_PORT`.
 
 ## 4. Vercel (frontend)
 
@@ -67,7 +74,7 @@ Railway sets `PORT` automatically; do not force `API_PORT`.
 3. Env:
 
 ```
-NEXT_PUBLIC_API_URL=https://YOUR-RAILWAY-DOMAIN
+NEXT_PUBLIC_API_URL=https://YOUR-SERVICE.onrender.com
 ```
 
 No trailing slash.
@@ -75,8 +82,8 @@ No trailing slash.
 ## 5. Smoke test
 
 1. Open the Vercel URL → Sources / Articles load from the API.
-2. Generate one draft manually → image URL under `https://YOUR-RAILWAY-DOMAIN/uploads/...` opens in the browser.
-3. Only then publish to Instagram/Threads (they need that public image URL).
+2. Generate one draft manually → image URL under `https://YOUR-SERVICE.onrender.com/uploads/...` opens in the browser.
+3. Only then publish to Instagram/Threads.
 
 ## Local note after schema change
 
