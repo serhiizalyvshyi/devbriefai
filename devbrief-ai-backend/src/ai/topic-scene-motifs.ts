@@ -12,7 +12,7 @@ const MOTIFS: Motif[] = [
   {
     match: /\bchrome\b|\bchromium\b|\bv8\b/i,
     scene:
-      'Soft-3D Chrome/browser set: oversized official Chrome logo as a wall/hero prop, floating browser window frames with blank tabs, HTML angle-bracket sculptures, and Chrome multicolor accents',
+      'Soft-3D Chrome/browser set: oversized official Chrome logo on the UPPER-LEFT or UPPER-RIGHT wall (not center), floating browser window frames with blank tabs, HTML angle-bracket sculptures, and Chrome multicolor accents',
   },
   {
     match: /\bnetflix\b/i,
@@ -27,12 +27,12 @@ const MOTIFS: Motif[] = [
   {
     match: /\bnvidia\b|\bcuda\b|\bgpu\b|\brtx\b|\bh100\b|\ba100\b/i,
     scene:
-      'Soft-3D Nvidia GPU lab: large Nvidia logo badge, stacked green-accent graphics cards, silicon dies, cooling vapor chambers, and luminous Nvidia green studio accents',
+      'Soft-3D Nvidia GPU lab: large Nvidia logo badge UPPER-LEFT or UPPER-RIGHT (not behind mascot), stacked green-accent graphics cards, silicon dies, cooling vapor chambers, and luminous Nvidia green studio accents',
   },
   {
     match: /\bopenai\b|\bchatgpt\b|\bgpt-?\d*\b|\bo1\b|\bsora\b/i,
     scene:
-      'Soft-3D OpenAI / generative-AI set: large OpenAI blossom logo as hero prop, soft glowing neural-net orbs, translucent model-layer rings, soft white and teal studio',
+      'Soft-3D OpenAI / generative-AI set: large OpenAI blossom logo UPPER-LEFT or UPPER-RIGHT (fully visible), soft glowing neural-net orbs, translucent model-layer rings, soft white and teal studio',
   },
   {
     match: /\banthropic\b|\bclaude\b/i,
@@ -42,7 +42,7 @@ const MOTIFS: Motif[] = [
   {
     match: /\bgoogle\b|\bgemini\b|\bdeepmind\b|\bandroid\b|\btensorflow\b/i,
     scene:
-      'Soft-3D Google AI / cloud set: recognizable Google "G" / product logo as a hero prop, colorful geometric badges, floating search-orb sculptures, clean cloud-rack props',
+      'Soft-3D Google AI / cloud set: recognizable Google "G" / product logo UPPER-LEFT or UPPER-RIGHT (not center), colorful geometric badges, floating search-orb sculptures, clean cloud-rack props',
   },
   {
     match: /\bmicrosoft\b|\bazure\b|\bcopilot\b|\bvs\s*code\b|\bvisual studio\b|\bwindows\b/i,
@@ -60,9 +60,14 @@ const MOTIFS: Motif[] = [
       'Soft-3D Meta / React set: Meta infinity / React atom logo as hero props, connected node graphs, modular UI-block towers with blank faces',
   },
   {
+    match: /\bcloudflare\b|\bcloudflare workers?\b/i,
+    scene:
+      'Soft-3D Cloudflare edge set: large Cloudflare cloud logo mounted UPPER-LEFT or UPPER-RIGHT on a server-room wall (not center), orange-glow network arcs, rack rows to the sides, empty lower-center floor',
+  },
+  {
     match: /\baws\b|\bamazon web services\b|\blambda\b|\bec2\b|\bkubernetes\b|\bdocker\b|\bk8s\b/i,
     scene:
-      'Soft-3D cloud-infra set: AWS / Docker brand marks as soft-3D badges, shipping-container server blocks, glowing orange cloud arches, stacked microservice cubes',
+      'Soft-3D cloud-infra set: AWS / Docker brand marks as soft-3D badges on the UPPER-LEFT or UPPER-RIGHT wall, shipping-container server blocks, glowing orange cloud arches, stacked microservice cubes',
   },
   {
     match: /\bnode\.?js\b|\bnpm\b|\bdeno\b|\bbun\b/i,
@@ -109,14 +114,18 @@ const MOTIFS: Motif[] = [
 const GENERIC_DESK =
   /\b(?:developer desktop|drafting table|desk(?:top)?(?: environment)?|keyboard|usb-?c hub|graphics tablet|matte white|empty glass canvas|office desk|computer monitor on (?:a )?desk)\b/i;
 
+const LOGO_CLEAR =
+  'Place the brand logo UPPER-LEFT or UPPER-RIGHT (fully visible, never centered behind the lower-center mascot stage)';
+
 /** Fallback when brand is known but no curated motif exists. */
 export function brandLogoSceneCue(brand: string): string {
   const name = brand.trim();
   return [
     `Soft-3D branded tech-news set for ${name}:`,
-    `make the official ${name} logo / brand mark a large clear soft-3D hero prop in the background`,
-    `(wall badge, floating emblem, or stamped crates - clearly recognizable ${name} branding),`,
-    `plus topic-related props that match ${name}, premium studio light, empty lower-center stage for a mascot`,
+    `make the official ${name} logo / brand mark a large clear soft-3D hero prop`,
+    `(wall badge or floating emblem - clearly recognizable ${name} branding).`,
+    `${LOGO_CLEAR}.`,
+    `Plus topic-related props that match ${name}, premium studio light, empty lower-center stage for a mascot`,
   ].join(' ');
 }
 
@@ -149,7 +158,7 @@ export function enrichSceneWithTopicMotif(
   const brand = extractFirstBrand(...topicParts, scene);
   const motif = resolveTopicSceneMotif(...topicParts, scene);
   const stage =
-    'Leave empty lower-center floor for a standing mascot and clear top 20% for HUD text';
+    `Leave empty lower-center floor for a standing mascot and clear top 20% for HUD text. ${LOGO_CLEAR}`;
 
   if (!motif) {
     return (
@@ -159,7 +168,7 @@ export function enrichSceneWithTopicMotif(
   }
 
   const logoNudge = brand
-    ? ` Clearly show the ${brand} logo/brand mark as a large soft-3D background prop.`
+    ? ` Clearly show the ${brand} logo/brand mark as a large soft-3D prop on the UPPER-LEFT or UPPER-RIGHT - fully visible, never behind the mascot.`
     : '';
 
   if (!scene || isGenericDeskScene(scene)) {

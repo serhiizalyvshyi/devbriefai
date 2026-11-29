@@ -46,7 +46,8 @@ export async function compositeRandomMascot(scene: Buffer): Promise<{ image: Buf
   const height = baseMeta.height || 1024;
   const base = await sharp(scene).rotate().png().toBuffer();
 
-  const targetHeight = Math.round(height * 0.64);
+  // Slightly shorter than before so upper logo zones stay clearer of the figure.
+  const targetHeight = Math.round(height * 0.58);
   const mascotBuf = await sharp(mascotPath)
     .ensureAlpha()
     .resize({
@@ -62,8 +63,8 @@ export async function compositeRandomMascot(scene: Buffer): Promise<{ image: Buf
   const mH = mMeta.height || targetHeight;
   const left = Math.max(0, Math.round((width - mW) / 2));
   const bottomPad = Math.round(height * 0.03);
-  // Keep HUD zone (~top 22%) clear of the mascot head when possible.
-  const top = Math.max(Math.round(height * 0.22), height - mH - bottomPad);
+  // Keep HUD + upper logo band (~top 28%) clear of the mascot head when possible.
+  const top = Math.max(Math.round(height * 0.28), height - mH - bottomPad);
 
   const image = await sharp(base)
     .composite([{ input: mascotBuf, left, top }])
