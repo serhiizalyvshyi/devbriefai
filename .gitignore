@@ -24,7 +24,5 @@ Thumbs.db
 *.swp
 *.swo
 
-# Cursor: keep `.cursor/rules` in git (shared project rules).
-# Ignore local Cursor debug / plan caches if they appear in the tree.
-.cursor/plans/
-.cursor/*.log
+# Cursor: local-only (rules/plans stay on the machine, not in the public repo).
+.cursor/
