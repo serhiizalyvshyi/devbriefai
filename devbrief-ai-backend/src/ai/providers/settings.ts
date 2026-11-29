@@ -12,19 +12,22 @@ export type AiProviderSettings = {
 const SETTINGS_PATH = join(process.cwd(), 'data', 'ai-providers.json');
 
 function normalizeText(value?: string | null): TextProvider {
-  if (value === 'openai') return 'openai';
+  if (value === 'gemini') return 'gemini';
   if (value === 'deepseek') return 'deepseek';
-  return 'gemini';
+  // Product default: OpenAI text.
+  return 'openai';
 }
 
 function normalizeImage(value?: string | null): ImageProvider {
-  return value === 'flux' ? 'flux' : 'openai';
+  if (value === 'openai') return 'openai';
+  // Product default: Flux images.
+  return 'flux';
 }
 
 function envDefaults(): AiProviderSettings {
   return {
-    textProvider: normalizeText(process.env.TEXT_PROVIDER),
-    imageProvider: normalizeImage(process.env.IMAGE_PROVIDER),
+    textProvider: normalizeText(process.env.TEXT_PROVIDER || 'openai'),
+    imageProvider: normalizeImage(process.env.IMAGE_PROVIDER || 'flux'),
   };
 }
 

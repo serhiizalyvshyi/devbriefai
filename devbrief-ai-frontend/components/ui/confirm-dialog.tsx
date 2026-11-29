@@ -10,6 +10,7 @@ type ConfirmDialogProps = {
   description: string;
   confirmLabel?: string;
   cancelLabel?: string;
+  confirmVariant?: 'default' | 'destructive' | 'secondary';
   busy?: boolean;
   onOpenChange: (open: boolean) => void;
   onConfirm: () => void;
@@ -21,6 +22,7 @@ export function ConfirmDialog({
   description,
   confirmLabel = 'Delete',
   cancelLabel = 'Cancel',
+  confirmVariant = 'destructive',
   busy = false,
   onOpenChange,
   onConfirm,
@@ -56,7 +58,7 @@ export function ConfirmDialog({
             />
             <Button
               type="button"
-              variant="destructive"
+              variant={confirmVariant}
               disabled={busy}
               onClick={() => {
                 onConfirm();
