@@ -1,0 +1,79 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: #f7f5f0;
+    --foreground: #1a1f2c;
+    --card: #ffffff;
+    --card-foreground: #1a1f2c;
+    --popover: #ffffff;
+    --popover-foreground: #1a1f2c;
+    --primary: #1a1f2c;
+    --primary-foreground: #f7f5f0;
+    --secondary: #ebe7df;
+    --secondary-foreground: #1a1f2c;
+    --muted: #efebe3;
+    --muted-foreground: #5c6478;
+    --accent: #0f6e56;
+    --accent-foreground: #f7f5f0;
+    --destructive: #b91c1c;
+    --destructive-foreground: #fff7ed;
+    --border: #ddd8ce;
+    --input: #ddd8ce;
+    --ring: #0f6e56;
+    --cta: #0f6e56;
+    --cta-foreground: #f7f5f0;
+    --radius: 16px;
+    --font-sans: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    --font-heading: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  }
+
+  .dark {
+    --background: #12151c;
+    --foreground: #e8ecf6;
+    --card: #1b2030;
+    --card-foreground: #e8ecf6;
+    --popover: #1b2030;
+    --popover-foreground: #e8ecf6;
+    --primary: #e8ecf6;
+    --primary-foreground: #12151c;
+    --secondary: #252b3b;
+    --secondary-foreground: #e8ecf6;
+    --muted: #1f2533;
+    --muted-foreground: #9aa3b8;
+    --accent: #3ddc97;
+    --accent-foreground: #12151c;
+    --destructive: #f87171;
+    --destructive-foreground: #12151c;
+    --border: #2f3648;
+    --input: #2f3648;
+    --ring: #3ddc97;
+    --cta: #3ddc97;
+    --cta-foreground: #12151c;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+
+  html {
+    @apply font-sans;
+  }
+}
+
+@layer components {
+  .btn-cta {
+    background-color: var(--cta) !important;
+    color: var(--cta-foreground) !important;
+  }
+
+  .btn-cta:hover:not(:disabled) {
+    filter: brightness(0.96);
+  }
+}

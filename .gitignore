@@ -1,0 +1,30 @@
+# dependencies / build
+node_modules/
+.next/
+dist/
+coverage/
+*.tsbuildinfo
+
+# local runtime / generated media
+uploads/
+data/
+
+# secrets — never commit
+.env
+.env.*
+!.env.example
+
+# logs / OS
+*.log
+.DS_Store
+Thumbs.db
+
+# IDE — keep shared project settings; ignore local-only junk
+.idea/
+*.swp
+*.swo
+
+# Cursor: keep `.cursor/rules` in git (shared project rules).
+# Ignore local Cursor debug / plan caches if they appear in the tree.
+.cursor/plans/
+.cursor/*.log

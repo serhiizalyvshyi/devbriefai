@@ -1,0 +1,14 @@
+node_modules
+dist
+uploads
+.env
+.env.*
+!.env.example
+*.log
+.git
+.gitignore
+.DS_Store
+coverage
+data
+README.md
+docker-compose.yml

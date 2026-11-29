@@ -1,0 +1,100 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  // Supabase: use direct (5432) here; pooler (6543) in DATABASE_URL for runtime.
+  directUrl = env("DIRECT_URL")
+}
+
+enum ArticleStatus {
+  NEW
+  SCORED
+  REJECTED
+  SELECTED
+}
+
+enum PostStatus {
+  DRAFT
+  APPROVED
+  SCHEDULED
+  PUBLISHED
+  FAILED
+}
+
+enum Platform {
+  THREADS
+  INSTAGRAM
+  TELEGRAM
+  TIKTOK
+}
+
+model Source {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  url       String
+  rssUrl    String?
+  enabled   Boolean   @default(true)
+  priority  Int       @default(50)
+  articles  Article[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model Article {
+  id             String        @id @default(cuid())
+  sourceId       String
+  source         Source        @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  externalId     String?
+  title          String
+  url            String        @unique
+  summary        String?
+  content        String?
+  publishedAt    DateTime?
+  fetchedAt      DateTime      @default(now())
+  relevanceScore Int?
+  noveltyScore   Int?
+  confidence     Int?
+  aiReason       String?
+  status         ArticleStatus @default(NEW)
+  posts          Post[]
+
+  @@index([status, fetchedAt])
+}
+
+model Post {
+  id           String     @id @default(cuid())
+  articleId    String
+  article      Article    @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  platform     Platform
+  content      String
+  imagePrompt  String?
+  /// Short on-image topic hook (3–6 words), composited under the source chip.
+  imageHeadline String?
+  imageUrl     String?
+  /// TikTok: { slides: [{ headline, subtext?, imagePrompt, imageUrl? }] }
+  /// Instagram only: { kind: "STILL_DUO", slides: [{ role: "hero"|"textFrame", imageUrl, page? }] }
+  /// textFrame may repeat across pages so the full caption fits without clipping.
+  carouselJson Json?
+  status       PostStatus @default(DRAFT)
+  scheduledAt  DateTime?
+  publishedAt  DateTime?
+  externalId   String?
+  error        String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([articleId, platform])
+  @@index([status, scheduledAt])
+}
+
+model RunLog {
+  id        String   @id @default(cuid())
+  type      String
+  status    String
+  details   Json?
+  startedAt DateTime @default(now())
+  endedAt   DateTime?
+}

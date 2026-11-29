@@ -1,0 +1,23 @@
+---
+description: Never finish a fix/task without verifying no compile or type errors remain
+alwaysApply: true
+---
+
+# Verify before marking done
+
+Do **not** end a fix, feature, or “done” reply until you have **checked that errors are gone**.
+
+## Required
+
+After code changes that can break build/types:
+
+1. Run the relevant check (prefer project scripts):
+   - Backend: `npx tsc --noEmit` in `devbrief-ai-backend` (or confirm the watch terminal shows `Found 0 errors`)
+   - Frontend: lint/typecheck used by the app when you touched TS/TSX
+2. If a terminal/watch session is already compiling, **read its output** and confirm success.
+3. If errors remain, **fix them** before telling the user the task is complete.
+4. Never claim “fixed” based only on reading code — confirm with a check.
+
+## Why
+
+Shipping half-fixed TypeScript (e.g. `sharp` import) leaves the API in a broken watch state and wastes the user’s time and money on retries.
