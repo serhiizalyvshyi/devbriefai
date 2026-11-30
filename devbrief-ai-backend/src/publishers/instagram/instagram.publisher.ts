@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import axios, { AxiosError } from 'axios';
+import { toMetaFetchableImageUrl } from '../../common/meta-public-image';
 import { Publisher, type PublishOptions } from '../publisher.interface';
 
 @Injectable()
@@ -16,15 +17,21 @@ export class InstagramPublisher implements Publisher {
     const version = process.env.META_GRAPH_VERSION || 'v23.0';
     if (!token || !userId) throw new Error('Instagram credentials missing');
 
-    const duo = (options?.imageUrls || [])
-      .map((url) => this.resolvePublicImageUrl(url))
-      .filter((url): url is string => Boolean(url));
-    const single = this.resolvePublicImageUrl(imageUrlOverride, fallback);
-    const images = duo.length >= 2 ? duo.slice(0, 10) : single ? [single] : [];
+    const rawDuo = (options?.imageUrls || []).filter(Boolean);
+    const images: string[] = [];
+    if (rawDuo.length >= 2) {
+      for (const url of rawDuo.slice(0, 10)) {
+        const hosted = await toMetaFetchableImageUrl(url);
+        if (hosted) images.push(hosted);
+      }
+    } else {
+      const single = await toMetaFetchableImageUrl(imageUrlOverride, fallback);
+      if (single) images.push(single);
+    }
 
     if (!images.length) {
       throw new Error(
-        'No public image for Instagram. Set PUBLIC_API_URL to a public HTTPS URL (e.g. ngrok → :4000) so /uploads can be fetched, or set INSTAGRAM_DEFAULT_IMAGE_URL.',
+        'No Meta-fetchable image for Instagram. Local /uploads files are re-hosted automatically; ensure the PNG exists under uploads/, or set INSTAGRAM_DEFAULT_IMAGE_URL to a direct HTTPS image (not ngrok-free / ibb.co landing pages).',
       );
     }
 
@@ -90,41 +97,6 @@ export class InstagramPublisher implements Publisher {
     }
   }
 
-  private resolvePublicImageUrl(override?: string, fallback?: string): string | undefined {
-    for (const candidate of [override, fallback]) {
-      if (!candidate) continue;
-      const rewritten = this.rewriteLocalUploadUrl(candidate);
-      if (rewritten && this.isPublicHttpUrl(rewritten)) return rewritten;
-      if (this.isPublicHttpUrl(candidate)) return candidate;
-    }
-    return undefined;
-  }
-
-  private rewriteLocalUploadUrl(url: string): string | undefined {
-    try {
-      const parsed = new URL(url);
-      if (!parsed.pathname.startsWith('/uploads/')) return undefined;
-      const publicBase = (process.env.PUBLIC_API_URL || '').replace(/\/$/, '');
-      if (!publicBase || !this.isPublicHttpUrl(publicBase)) return undefined;
-      return `${publicBase}${parsed.pathname}`;
-    } catch {
-      return undefined;
-    }
-  }
-
-  private isPublicHttpUrl(url: string): boolean {
-    try {
-      const parsed = new URL(url);
-      if (parsed.protocol !== 'https:') return false;
-      const host = parsed.hostname.toLowerCase();
-      if (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.local')) return false;
-      if (host === 'ibb.co') return false;
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
   private async waitUntilContainerReady(creationId: string, token: string, version: string) {
     const statusUrl = `https://graph.facebook.com/${version}/${creationId}`;
     for (let attempt = 0; attempt < 12; attempt++) {
@@ -150,11 +122,24 @@ function extractUrl(text: string): string | undefined {
 function formatMetaError(platform: string, error: unknown): string {
   if (error instanceof AxiosError) {
     const data = error.response?.data as
-      | { error?: { message?: string; code?: number; error_subcode?: number } }
+      | {
+          error?: {
+            message?: string;
+            code?: number;
+            error_subcode?: number;
+            error_user_msg?: string;
+          };
+        }
       | undefined;
     const meta = data?.error;
     if (meta?.message) {
-      return `${platform}: ${meta.message}${meta.code != null ? ` (code ${meta.code})` : ''}`;
+      const parts = [
+        meta.message,
+        meta.code != null ? `(code ${meta.code})` : '',
+        meta.error_subcode != null ? `subcode ${meta.error_subcode}` : '',
+        meta.error_user_msg ? `- ${meta.error_user_msg}` : '',
+      ].filter(Boolean);
+      return `${platform}: ${parts.join(' ')}`;
     }
     return `${platform}: ${error.message}`;
   }

@@ -49,6 +49,14 @@ export class NewsService {
           if (!title || !url) continue;
 
           const summary = this.text(item.description || item.summary || item.content);
+          // Prefer full RSS body when present so IG thesis bullets have more source material.
+          const longBody = this.text(
+            item['content:encoded'] || item.content?.encoded || item.content,
+          );
+          const content =
+            longBody && longBody.length > (summary?.length || 0)
+              ? longBody.slice(0, 20000)
+              : null;
           const publishedAt = item.pubDate || item.published || item.updated;
           const existing = await this.prisma.article.findUnique({ where: { url } });
           if (existing) continue;
@@ -59,6 +67,7 @@ export class NewsService {
               title,
               url,
               summary: summary?.slice(0, 12000) || null,
+              content,
               publishedAt: publishedAt ? new Date(publishedAt) : null,
             },
           });
