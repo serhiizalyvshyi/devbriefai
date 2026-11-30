@@ -12,6 +12,7 @@ import {
   type PostPlatform,
 } from './prompts';
 import { normalizeAsciiDashes } from '../common/ascii-dashes';
+import { coerceAiText } from '../common/coerce-ai-text';
 import { clampThreadsText } from '../common/threads-text';
 import { applyStillBrandStyle, stripStillBrandStyle } from './brand-image-style';
 import { compositeRandomMascot } from './mascot-composite';
@@ -301,19 +302,19 @@ export class AiService {
     }
 
     const imageHeadline = resolveStillHeadline({
-      imageHeadline: String(result.imageHeadline || '').trim(),
+      imageHeadline: coerceAiText(result.imageHeadline).trim(),
       articleTitle: article.title,
       articleSummary: article.summary,
     });
     const imagePrompt = enrichSceneWithTopicMotif(
-      String(result.imagePrompt || '').trim(),
+      coerceAiText(result.imagePrompt).trim(),
       [imageHeadline, article.title, article.summary],
     );
     const contentByPlatform: Record<PostPlatform, string> = {
-      THREADS: clampThreadsText(String(result.threads || '')),
-      INSTAGRAM: normalizeAsciiDashes(String(result.instagram || '')),
-      TELEGRAM: normalizeAsciiDashes(String(result.telegram || '')),
-      TIKTOK: normalizeAsciiDashes(String(result.tiktok || '')),
+      THREADS: clampThreadsText(coerceAiText(result.threads)),
+      INSTAGRAM: normalizeAsciiDashes(coerceAiText(result.instagram)),
+      TELEGRAM: normalizeAsciiDashes(coerceAiText(result.telegram)),
+      TIKTOK: normalizeAsciiDashes(coerceAiText(result.tiktok)),
     };
     const tiktokCarousel = platformsToWrite.includes('TIKTOK')
       ? this.normalizeTikTokSlides(result.tiktokSlides, article.title)
