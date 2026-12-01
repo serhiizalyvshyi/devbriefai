@@ -5,8 +5,9 @@ import sharp from 'sharp';
 
 /**
  * Meta (Instagram/Threads) fetches image_url from their servers.
- * Localhost and ngrok-free interstitial/HTML responses cause IG 9004 / Threads code 1.
- * Prefer uploading a JPEG copy of a local /uploads file to a short-lived public host.
+ *
+ * Prefer a stable PUBLIC_API_URL (/uploads on Railway/Render).
+ * Only re-host when PUBLIC_API_URL is missing/fragile (localhost, ngrok-free).
  */
 
 function resolveLocalUploadPath(url: string): string | null {
@@ -43,52 +44,79 @@ export function isStablePublicImageUrl(url: string): boolean {
   }
 }
 
-async function uploadLitterbox(jpeg: Buffer): Promise<string> {
+/** Rewrite /uploads/... to PUBLIC_API_URL when that base is Meta-safe HTTPS. */
+function rewriteWithPublicBase(url: string): string | undefined {
+  try {
+    const parsed = new URL(url);
+    if (!parsed.pathname.startsWith('/uploads/')) return undefined;
+    const publicBase = (process.env.PUBLIC_API_URL || '').replace(/\/$/, '');
+    if (!publicBase || !isStablePublicImageUrl(publicBase)) return undefined;
+    return `${publicBase}${parsed.pathname}${parsed.search}`;
+  } catch {
+    return undefined;
+  }
+}
+
+async function uploadCatbox(jpeg: Buffer): Promise<string> {
   const form = new FormData();
   form.append('reqtype', 'fileupload');
-  form.append('time', '24h');
   form.append('fileToUpload', new Blob([new Uint8Array(jpeg)], { type: 'image/jpeg' }), 'still.jpg');
-  const res = await fetch('https://litterbox.catbox.moe/resources/internals/api.php', {
-    method: 'POST',
-    body: form,
-  });
+  const res = await fetch('https://catbox.moe/user/api.php', { method: 'POST', body: form });
   const text = (await res.text()).trim();
   if (!res.ok || !/^https:\/\//i.test(text)) {
-    throw new Error(`litterbox upload failed: ${text.slice(0, 180) || res.statusText}`);
+    throw new Error(`catbox upload failed: ${text.slice(0, 180) || res.statusText}`);
   }
   return text;
 }
 
-async function uploadZeroXZero(jpeg: Buffer): Promise<string> {
+async function uploadImgbb(jpeg: Buffer): Promise<string> {
+  const key = (process.env.IMGBB_API_KEY || '').trim();
+  if (!key) throw new Error('IMGBB_API_KEY not set');
   const form = new FormData();
-  form.append('file', new Blob([new Uint8Array(jpeg)], { type: 'image/jpeg' }), 'still.jpg');
-  const res = await fetch('https://0x0.st', { method: 'POST', body: form });
-  const text = (await res.text()).trim();
-  if (!res.ok || !/^https:\/\//i.test(text)) {
-    throw new Error(`0x0.st upload failed: ${text.slice(0, 180) || res.statusText}`);
+  form.append('key', key);
+  form.append('image', jpeg.toString('base64'));
+  const res = await fetch('https://api.imgbb.com/1/upload', { method: 'POST', body: form });
+  const json = (await res.json()) as {
+    success?: boolean;
+    data?: { url?: string; display_url?: string; image?: { url?: string } };
+    error?: { message?: string };
+  };
+  const hosted =
+    json?.data?.image?.url || json?.data?.display_url || json?.data?.url || '';
+  if (!res.ok || !json?.success || !/^https:\/\//i.test(hosted)) {
+    throw new Error(`imgbb upload failed: ${json?.error?.message || res.statusText}`);
   }
-  return text;
+  return hosted;
 }
 
 async function uploadTempPublicJpeg(jpeg: Buffer): Promise<string> {
-  try {
-    return await uploadLitterbox(jpeg);
-  } catch (first) {
+  const errors: string[] = [];
+  if ((process.env.IMGBB_API_KEY || '').trim()) {
     try {
-      return await uploadZeroXZero(jpeg);
-    } catch (second) {
-      const a = first instanceof Error ? first.message : String(first);
-      const b = second instanceof Error ? second.message : String(second);
-      throw new Error(`Could not host image for Meta fetch. ${a}; ${b}`);
+      return await uploadImgbb(jpeg);
+    } catch (e) {
+      errors.push(e instanceof Error ? e.message : String(e));
     }
   }
+  try {
+    return await uploadCatbox(jpeg);
+  } catch (e) {
+    errors.push(e instanceof Error ? e.message : String(e));
+  }
+  throw new Error(
+    `Could not host image for Meta fetch (${errors.join('; ') || 'no host'}). ` +
+      `On production set PUBLIC_API_URL to your HTTPS API origin (Railway/Render) so /uploads are fetched directly. ` +
+      `For local/ngrok, set IMGBB_API_KEY or ensure catbox.moe is reachable.`,
+  );
 }
 
-const rehostCache = new Map<string, string>();
+const resolveCache = new Map<string, string>();
 
 /**
- * Return an HTTPS URL Meta can fetch. Local /uploads files are JPEG-rehosted.
- * Already-stable HTTPS URLs (not ngrok-free / localhost) are returned as-is.
+ * Return an HTTPS URL Meta can fetch.
+ * 1) Stable PUBLIC_API_URL + /uploads (prod)
+ * 2) Already-stable HTTPS URL
+ * 3) Local file re-hosted as JPEG (local/ngrok only)
  */
 export async function toMetaFetchableImageUrl(
   candidate?: string,
@@ -97,8 +125,19 @@ export async function toMetaFetchableImageUrl(
   for (const url of [candidate, fallback]) {
     if (!url?.trim()) continue;
     const trimmed = url.trim();
-    const cached = rehostCache.get(trimmed);
+    const cached = resolveCache.get(trimmed);
     if (cached) return cached;
+
+    const viaPublic = rewriteWithPublicBase(trimmed);
+    if (viaPublic) {
+      resolveCache.set(trimmed, viaPublic);
+      return viaPublic;
+    }
+
+    if (isStablePublicImageUrl(trimmed)) {
+      resolveCache.set(trimmed, trimmed);
+      return trimmed;
+    }
 
     const localPath = resolveLocalUploadPath(trimmed);
     if (localPath) {
@@ -107,13 +146,8 @@ export async function toMetaFetchableImageUrl(
         .jpeg({ quality: 90, mozjpeg: true, force: true })
         .toBuffer();
       const hosted = await uploadTempPublicJpeg(jpeg);
-      rehostCache.set(trimmed, hosted);
+      resolveCache.set(trimmed, hosted);
       return hosted;
-    }
-
-    if (isStablePublicImageUrl(trimmed)) {
-      rehostCache.set(trimmed, trimmed);
-      return trimmed;
     }
   }
   return undefined;
