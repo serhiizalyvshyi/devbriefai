@@ -18,7 +18,7 @@ const DEFAULT_IMAGE: ImageProvider = 'flux';
 const textOptions: { id: TextProvider; title: string; blurb: string; key: keyof AiProviders['keys'] }[] = [
   { id: 'gemini', title: 'Google Gemini (Free)', blurb: 'Free tier via Google AI Studio (gemini-3.5-flash)', key: 'gemini' },
   { id: 'deepseek', title: 'DeepSeek', blurb: 'Cheap strong text (deepseek-chat)', key: 'deepseek' },
-  { id: 'openai', title: 'OpenAI', blurb: 'gpt-5-mini (or your OPENAI_MODEL)', key: 'openai' },
+  { id: 'openai', title: 'OpenAI', blurb: 'gpt-6-luna (or your OPENAI_MODEL)', key: 'openai' },
 ];
 
 const imageOptions: { id: ImageProvider; title: string; blurb: string; key: keyof AiProviders['keys'] }[] = [
