@@ -1,4 +1,5 @@
 import OpenAI from 'openai';
+import { resolveOpenAiTextModel } from './openai-text-model';
 import { getAiProviderSettings, type TextProvider } from './settings';
 
 function createClient(provider: TextProvider): OpenAI {
@@ -28,7 +29,7 @@ function createClient(provider: TextProvider): OpenAI {
 function modelFor(provider: TextProvider) {
   if (provider === 'gemini') return process.env.GEMINI_MODEL || 'gemini-3.5-flash';
   if (provider === 'deepseek') return process.env.DEEPSEEK_MODEL || 'deepseek-chat';
-  return process.env.OPENAI_MODEL || 'gpt-5-mini';
+  return resolveOpenAiTextModel();
 }
 
 export async function completeJson(system: string, user: string) {

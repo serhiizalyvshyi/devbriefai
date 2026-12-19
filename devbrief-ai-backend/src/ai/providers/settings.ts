@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'fs';
 import { dirname, join } from 'path';
+import { resolveOpenAiTextModel } from './openai-text-model';
 
 export type TextProvider = 'gemini' | 'deepseek' | 'openai';
 export type ImageProvider = 'openai' | 'flux';
@@ -65,7 +66,7 @@ export function describeAiProviders() {
   if (settings.textProvider === 'deepseek') {
     textModel = process.env.DEEPSEEK_MODEL || 'deepseek-chat';
   } else if (settings.textProvider === 'openai') {
-    textModel = process.env.OPENAI_MODEL || 'gpt-5-mini';
+    textModel = resolveOpenAiTextModel();
   }
 
   return {

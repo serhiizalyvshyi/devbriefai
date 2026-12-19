@@ -48,12 +48,22 @@ function normalizePlatforms(input?: string[]): PostPlatform[] {
 }
 
 function mapAiError(error: unknown): never {
-  const status = typeof error === 'object' && error && 'status' in error ? Number((error as { status?: number }).status) : undefined;
+  if (error instanceof HttpException) throw error;
+  const status =
+    typeof error === 'object' && error && 'status' in error
+      ? Number((error as { status?: number }).status)
+      : undefined;
+  const providerMessage =
+    error instanceof Error && error.message.trim() ? error.message.trim() : '';
   if (status === 429) {
     throw new HttpException('AI rate limit reached. Wait a minute and try again.', 429);
   }
   if (status === 503) {
     throw new HttpException('AI provider is temporarily unavailable. Try again shortly.', 503);
+  }
+  if (providerMessage) {
+    const httpStatus = status && status >= 400 && status < 600 ? status : 502;
+    throw new HttpException(providerMessage, httpStatus);
   }
   throw error;
 }
@@ -139,7 +149,12 @@ export class AiService {
         continue;
       }
 
-      const result = await completeJson(SCORE_SYSTEM, scorePrompt(article));
+      let result: Record<string, unknown>;
+      try {
+        result = await completeJson(SCORE_SYSTEM, scorePrompt(article));
+      } catch (error) {
+        mapAiError(error);
+      }
       const relevance = Math.max(0, Math.min(100, Number(result.relevance || 0)));
       const novelty = Math.max(0, Math.min(100, Number(result.novelty || 0)));
       const confidence = Math.max(0, Math.min(100, Number(result.confidence || 0)));
@@ -197,7 +212,12 @@ export class AiService {
     }
 
     const min = Number(process.env.MIN_RELEVANCE_SCORE || 80);
-    const result = await completeJson(SCORE_SYSTEM, scorePrompt(article));
+    let result: Record<string, unknown>;
+    try {
+      result = await completeJson(SCORE_SYSTEM, scorePrompt(article));
+    } catch (error) {
+      mapAiError(error);
+    }
     const relevance = Math.max(0, Math.min(100, Number(result.relevance || 0)));
     const novelty = Math.max(0, Math.min(100, Number(result.novelty || 0)));
     const confidence = Math.max(0, Math.min(100, Number(result.confidence || 0)));
