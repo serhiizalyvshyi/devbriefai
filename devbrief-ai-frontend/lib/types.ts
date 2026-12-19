@@ -102,6 +102,6 @@ export type AiProviders = {
     gemini: boolean;
     openai: boolean;
     deepseek: boolean;
-    together: boolean;
+    fal: boolean;
   };
 };

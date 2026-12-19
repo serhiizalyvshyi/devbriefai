@@ -22,8 +22,8 @@ const textOptions: { id: TextProvider; title: string; blurb: string; key: keyof 
 ];
 
 const imageOptions: { id: ImageProvider; title: string; blurb: string; key: keyof AiProviders['keys'] }[] = [
-  { id: 'flux', title: 'Flux (Together)', blurb: 'Fast cheap images via TOGETHER_API_KEY', key: 'together' },
-  { id: 'openai', title: 'OpenAI Images', blurb: 'gpt-image / DALL·E via OPENAI_API_KEY', key: 'openai' },
+  { id: 'flux', title: 'Flux (fal.ai)', blurb: 'Cheap FLUX.1 schnell via FAL_KEY (~$0.003/image)', key: 'fal' },
+  { id: 'openai', title: 'OpenAI Images', blurb: 'gpt-image-2.6-flare via OPENAI_API_KEY', key: 'openai' },
 ];
 
 function labelText(id: TextProvider) {
@@ -197,7 +197,7 @@ export default function SettingsPage() {
             <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-sm text-muted-foreground">
                 Defaults: OpenAI text + Flux images. Put keys in backend <code className="text-foreground">.env</code>:{' '}
-                <code>OPENAI_API_KEY</code>, <code>TOGETHER_API_KEY</code> (plus Gemini/DeepSeek if you switch).
+                <code>OPENAI_API_KEY</code>, <code>FAL_KEY</code> (plus Gemini/DeepSeek if you switch).
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button
