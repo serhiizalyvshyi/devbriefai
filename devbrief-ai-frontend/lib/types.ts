@@ -36,14 +36,13 @@ export type TikTokCarousel = {
 };
 
 export type StillDuoSlide = {
-  role: 'hero' | 'textFrame';
+  role: "hero" | "textFrame";
   imageUrl: string;
-  /** 1-based page when the caption spans multiple text frames. */
   page?: number;
 };
 
 export type StillDuo = {
-  kind: 'STILL_DUO';
+  kind: "STILL_DUO";
   slides: StillDuoSlide[];
 };
 
@@ -88,10 +87,10 @@ export type CreateSourceInput = {
 
 export type UpdateSourceInput = Partial<CreateSourceInput>;
 
-export type PostPlatform = 'THREADS' | 'INSTAGRAM' | 'TELEGRAM' | 'TIKTOK';
+export type PostPlatform = "THREADS" | "INSTAGRAM" | "TELEGRAM" | "TIKTOK";
 
-export type TextProvider = 'gemini' | 'deepseek' | 'openai';
-export type ImageProvider = 'openai' | 'flux';
+export type TextProvider = "gemini" | "deepseek" | "openai";
+export type ImageProvider = "openai" | "flux";
 
 export type AiProviders = {
   textProvider: TextProvider;
