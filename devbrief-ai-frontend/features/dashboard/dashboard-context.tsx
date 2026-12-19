@@ -1,4 +1,4 @@
-'use client';
+"use client";
 
 import {
   createContext,
@@ -8,15 +8,21 @@ import {
   useMemo,
   useState,
   type ReactNode,
-} from 'react';
-import { api } from '@/lib/api';
-import { readArticleQueueIds, writeArticleQueueIds } from '@/lib/article-queue';
-import { readSelectedPlatforms, writeSelectedPlatforms } from '@/lib/platform-prefs';
-import { readSelectedSourceIds, writeSelectedSourceIds } from '@/lib/source-prefs';
-import type { Article, NewsSource, Post, PostPlatform } from '@/lib/types';
+} from "react";
+import { api } from "@/lib/api";
+import { readArticleQueueIds, writeArticleQueueIds } from "@/lib/article-queue";
+import {
+  readSelectedPlatforms,
+  writeSelectedPlatforms,
+} from "@/lib/platform-prefs";
+import {
+  readSelectedSourceIds,
+  writeSelectedSourceIds,
+} from "@/lib/source-prefs";
+import type { Article, NewsSource, Post, PostPlatform } from "@/lib/types";
 
 const ARTICLE_LIMIT = 5;
-const DEFAULT_PLATFORMS: PostPlatform[] = ['TELEGRAM', 'THREADS', 'INSTAGRAM'];
+const DEFAULT_PLATFORMS: PostPlatform[] = ["TELEGRAM", "THREADS", "INSTAGRAM"];
 
 type DashboardContextValue = {
   sources: NewsSource[];
@@ -39,7 +45,11 @@ type DashboardContextValue = {
   togglePlatform: (platform: PostPlatform) => void;
   clearMessages: () => void;
   reloadArticles: () => Promise<void>;
-  createSource: (input: { name: string; url: string; rssUrl: string }) => Promise<void>;
+  createSource: (input: {
+    name: string;
+    url: string;
+    rssUrl: string;
+  }) => Promise<void>;
   toggleSelectSource: (id: string) => void;
   selectAllSources: () => void;
   selectNoSources: () => void;
@@ -68,15 +78,18 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const [selectedSourceIds, setSelectedSourceIds] = useState<string[]>([]);
   const [articles, setArticles] = useState<Article[]>([]);
   const [posts, setPosts] = useState<Post[]>([]);
-  const [selectedArticleId, setSelectedArticleId] = useState<string | null>(null);
-  const [selectedPlatforms, setSelectedPlatforms] = useState<PostPlatform[]>(DEFAULT_PLATFORMS);
-  const [editorNotes, setEditorNotes] = useState('');
+  const [selectedArticleId, setSelectedArticleId] = useState<string | null>(
+    null,
+  );
+  const [selectedPlatforms, setSelectedPlatforms] =
+    useState<PostPlatform[]>(DEFAULT_PLATFORMS);
+  const [editorNotes, setEditorNotes] = useState("");
   const [booting, setBooting] = useState(true);
-  const [busy, setBusy] = useState('');
+  const [busy, setBusy] = useState("");
   const [busyArticleId, setBusyArticleId] = useState<string | null>(null);
   const [busyPostId, setBusyPostId] = useState<string | null>(null);
-  const [hint, setHint] = useState('');
-  const [error, setError] = useState('');
+  const [hint, setHint] = useState("");
+  const [error, setError] = useState("");
 
   const patchPost = useCallback((updated: Post) => {
     setPosts((prev) =>
@@ -107,12 +120,20 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       setBooting(true);
       try {
         setSelectedPlatforms(readSelectedPlatforms(DEFAULT_PLATFORMS));
-        const [nextSources, nextPosts] = await Promise.all([api.listSources(), api.listPosts()]);
+        const [nextSources, nextPosts] = await Promise.all([
+          api.listSources(),
+          api.listPosts(),
+        ]);
         setSources(nextSources);
         setPosts(nextPosts);
-        // Never auto-tick sources — only restore what the operator previously selected.
-        const validIds = new Set(nextSources.filter((source) => source.rssUrl).map((source) => source.id));
-        const restored = readSelectedSourceIds().filter((id) => validIds.has(id));
+        const validIds = new Set(
+          nextSources
+            .filter((source) => source.rssUrl)
+            .map((source) => source.id),
+        );
+        const restored = readSelectedSourceIds().filter((id) =>
+          validIds.has(id),
+        );
         setSelectedSourceIds(restored);
         writeSelectedSourceIds(restored);
 
@@ -121,11 +142,15 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
           const restored = await api.listArticlesByIds(savedIds);
           persistArticles(restored);
           if (!restored.length) {
-            setHint('Saved articles were already used. Select sources and reload articles.');
+            setHint(
+              "Saved articles were already used. Select sources and reload articles.",
+            );
           }
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load dashboard');
+        setError(
+          err instanceof Error ? err.message : "Failed to load dashboard",
+        );
       } finally {
         setBooting(false);
       }
@@ -139,7 +164,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   );
 
   const approvedCount = useMemo(
-    () => posts.filter((post) => post.status === 'APPROVED').length,
+    () => posts.filter((post) => post.status === "APPROVED").length,
     [posts],
   );
 
@@ -151,27 +176,31 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     setBusy(label);
     setBusyArticleId(options?.articleId ?? null);
     setBusyPostId(options?.postId ?? null);
-    setError('');
+    setError("");
     try {
       return await fn();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       return undefined;
     } finally {
-      setBusy('');
+      setBusy("");
       setBusyArticleId(null);
       setBusyPostId(null);
     }
   }
 
   async function reloadArticles() {
-    await run('reload-articles', async () => {
+    await run("reload-articles", async () => {
       if (!selectedSourceIds.length) {
-        setHint('Select at least one source on the Sources page, then reload.');
+        setHint("Select at least one source on the Sources page, then reload.");
         return;
       }
       const excludeIds = articles.map((article) => article.id);
-      const data = await api.reloadArticles(ARTICLE_LIMIT, excludeIds, selectedSourceIds);
+      const data = await api.reloadArticles(
+        ARTICLE_LIMIT,
+        excludeIds,
+        selectedSourceIds,
+      );
       persistArticles(data.articles);
       setSelectedArticleId(null);
       if (data.message) {
@@ -183,7 +212,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         data.articles.every((article) => excludeIds.includes(article.id));
       setHint(
         !data.count
-          ? 'No unused articles found in the selected sources.'
+          ? "No unused articles found in the selected sources."
           : sameAsBefore
             ? `Still the same ${data.count} unused article(s) — no other unused stories yet.`
             : `Loaded ${data.count} unused article(s) from selected sources.`,
@@ -192,8 +221,12 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     });
   }
 
-  async function createSource(input: { name: string; url: string; rssUrl: string }) {
-    await run('create-source', async () => {
+  async function createSource(input: {
+    name: string;
+    url: string;
+    rssUrl: string;
+  }) {
+    await run("create-source", async () => {
       await api.createSource({
         name: input.name,
         url: input.url,
@@ -202,20 +235,26 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       });
       setSources(await api.listSources());
       // Added to catalog only — operator must tick the checkbox to search it.
-      setHint(`Source "${input.name}" added. Tick its checkbox to include it in search.`);
+      setHint(
+        `Source "${input.name}" added. Tick its checkbox to include it in search.`,
+      );
     });
   }
 
   function toggleSelectSource(id: string) {
     setSelectedSourceIds((prev) => {
-      const next = prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id];
+      const next = prev.includes(id)
+        ? prev.filter((item) => item !== id)
+        : [...prev, id];
       writeSelectedSourceIds(next);
       return next;
     });
   }
 
   function selectAllSources() {
-    const next = sources.filter((source) => source.rssUrl).map((source) => source.id);
+    const next = sources
+      .filter((source) => source.rssUrl)
+      .map((source) => source.id);
     writeSelectedSourceIds(next);
     setSelectedSourceIds(next);
   }
@@ -232,7 +271,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   async function deleteSources(ids: string[]) {
     const unique = Array.from(new Set(ids.filter(Boolean)));
     if (!unique.length) return;
-    await run('delete-sources', async () => {
+    await run("delete-sources", async () => {
       await api.deleteSources(unique);
       setSources(await api.listSources());
       setSelectedSourceIds((prev) => {
@@ -244,7 +283,11 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       if (savedIds.length) {
         persistArticles(await api.listArticlesByIds(savedIds));
       }
-      setHint(unique.length === 1 ? 'Source deleted.' : `Deleted ${unique.length} sources.`);
+      setHint(
+        unique.length === 1
+          ? "Source deleted."
+          : `Deleted ${unique.length} sources.`,
+      );
     });
   }
 
@@ -255,12 +298,17 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   async function deleteArticles(ids: string[]) {
     const unique = Array.from(new Set(ids.filter(Boolean)));
     if (!unique.length) return;
-    await run('delete-articles', async () => {
+    await run("delete-articles", async () => {
       await api.deleteArticles(unique);
       persistArticles(articles.filter((a) => !unique.includes(a.id)));
-      if (selectedArticleId && unique.includes(selectedArticleId)) setSelectedArticleId(null);
+      if (selectedArticleId && unique.includes(selectedArticleId))
+        setSelectedArticleId(null);
       await loadPosts();
-      setHint(unique.length === 1 ? 'Article deleted.' : `Deleted ${unique.length} articles.`);
+      setHint(
+        unique.length === 1
+          ? "Article deleted."
+          : `Deleted ${unique.length} articles.`,
+      );
     });
   }
 
@@ -272,11 +320,15 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     const unique = Array.from(new Set(ids.filter(Boolean)));
     if (!unique.length) return;
     await run(
-      'delete-posts',
+      "delete-posts",
       async () => {
         await api.deletePosts(unique);
         setPosts((prev) => prev.filter((p) => !unique.includes(p.id)));
-        setHint(unique.length === 1 ? 'Draft deleted.' : `Deleted ${unique.length} drafts.`);
+        setHint(
+          unique.length === 1
+            ? "Draft deleted."
+            : `Deleted ${unique.length} drafts.`,
+        );
       },
       unique.length === 1 ? { postId: unique[0] } : undefined,
     );
@@ -284,25 +336,29 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 
   async function scoreArticle(id: string) {
     await run(
-      'score',
+      "score",
       async () => {
         const updated = await api.scoreArticle(id);
-        persistArticles(articles.map((article) => (article.id === id ? updated : article)));
+        persistArticles(
+          articles.map((article) => (article.id === id ? updated : article)),
+        );
         setSelectedArticleId(id);
-        if (updated.status === 'REJECTED') {
+        if (updated.status === "REJECTED") {
           setHint(
-            `AI score ${updated.relevanceScore ?? '—'}/100 — below threshold. Article kept; you can still generate posts or delete it.`,
+            `AI score ${updated.relevanceScore ?? "—"}/100 — below threshold. Article kept; you can still generate posts or delete it.`,
           );
           return;
         }
-        setHint(`AI score ${updated.relevanceScore ?? '—'}/100 — passed. Ready to generate posts.`);
+        setHint(
+          `AI score ${updated.relevanceScore ?? "—"}/100 — passed. Ready to generate posts.`,
+        );
       },
       { articleId: id },
     );
   }
 
   function togglePlatform(platform: PostPlatform) {
-    if (platform === 'TIKTOK') return;
+    if (platform === "TIKTOK") return;
     setSelectedPlatforms((prev) => {
       const next = prev.includes(platform)
         ? prev.filter((item) => item !== platform)
@@ -314,14 +370,20 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 
   async function generateForArticle(id: string) {
     if (!selectedPlatforms.length) {
-      setError('Select at least one platform: Telegram, Threads, or Instagram.');
+      setError(
+        "Select at least one platform: Telegram, Threads, or Instagram.",
+      );
       return false;
     }
     const platforms = [...selectedPlatforms];
     const result = await run(
-      'generate',
+      "generate",
       async () => {
-        const created = await api.generateForArticle(id, editorNotes, platforms);
+        const created = await api.generateForArticle(
+          id,
+          editorNotes,
+          platforms,
+        );
         persistArticles(articles.filter((article) => article.id !== id));
         setSelectedArticleId(id);
         setPosts((prev) => {
@@ -330,7 +392,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
               !(
                 post.articleId === id &&
                 platforms.includes(post.platform as PostPlatform) &&
-                post.status !== 'PUBLISHED'
+                post.status !== "PUBLISHED"
               ),
           );
           const createdIds = new Set(created.map((post) => post.id));
@@ -339,7 +401,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         });
         await loadPosts();
         setHint(
-          `Drafts generated for ${platforms.join(', ')}. Open Drafts to edit, approve, and publish.`,
+          `Drafts generated for ${platforms.join(", ")}. Open Drafts to edit, approve, and publish.`,
         );
         return true;
       },
@@ -350,7 +412,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 
   async function savePost(post: Post) {
     await run(
-      'save',
+      "save",
       async () => {
         const updated = await api.savePost(post.id, {
           content: post.content,
@@ -365,10 +427,10 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 
   async function regenerateImage(postId: string, prompt?: string) {
     await run(
-      'image',
+      "image",
       async () => {
         const local = posts.find((post) => post.id === postId);
-        if (local && local.platform !== 'TIKTOK') {
+        if (local && local.platform !== "TIKTOK") {
           await api.savePost(postId, {
             imagePrompt: prompt ?? local.imagePrompt ?? undefined,
             imageHeadline: local.imageHeadline ?? undefined,
@@ -383,7 +445,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 
   async function approvePost(id: string) {
     const result = await run(
-      'approve',
+      "approve",
       async () => {
         const updated = await api.approvePost(id);
         patchPost(updated);
@@ -397,14 +459,14 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   async function approvePosts(ids: string[]) {
     const unique = Array.from(new Set(ids.filter(Boolean)));
     if (!unique.length) return false;
-    const result = await run('approve', async () => {
+    const result = await run("approve", async () => {
       for (const id of unique) {
         const updated = await api.approvePost(id);
         patchPost(updated);
       }
       setHint(
         unique.length === 1
-          ? 'Draft approved.'
+          ? "Draft approved."
           : `Approved ${unique.length} drafts. Ready to publish.`,
       );
       return true;
@@ -414,11 +476,11 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 
   async function rejectPost(id: string) {
     const result = await run(
-      'reject',
+      "reject",
       async () => {
         const updated = await api.rejectPost(id);
         patchPost(updated);
-        setHint('Approval cancelled — draft is editable again.');
+        setHint("Approval cancelled — draft is editable again.");
         return true;
       },
       { postId: id },
@@ -429,14 +491,14 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   async function rejectPosts(ids: string[]) {
     const unique = Array.from(new Set(ids.filter(Boolean)));
     if (!unique.length) return false;
-    const result = await run('reject', async () => {
+    const result = await run("reject", async () => {
       for (const id of unique) {
         const updated = await api.rejectPost(id);
         patchPost(updated);
       }
       setHint(
         unique.length === 1
-          ? 'Approval cancelled — draft is editable again.'
+          ? "Approval cancelled — draft is editable again."
           : `Unapproved ${unique.length} drafts.`,
       );
       return true;
@@ -445,20 +507,22 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   }
 
   async function publishApproved() {
-    await run('publish', async () => {
+    await run("publish", async () => {
       await api.publishApproved();
       await loadPosts();
-      setHint('Approved posts published.');
+      setHint("Approved posts published.");
     });
   }
 
   function updateLocalPost(id: string, patch: Partial<Post>) {
-    setPosts((prev) => prev.map((post) => (post.id === id ? { ...post, ...patch } : post)));
+    setPosts((prev) =>
+      prev.map((post) => (post.id === id ? { ...post, ...patch } : post)),
+    );
   }
 
   function clearMessages() {
-    setHint('');
-    setError('');
+    setHint("");
+    setError("");
   }
 
   const value: DashboardContextValue = {
@@ -504,13 +568,17 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     updateLocalPost,
   };
 
-  return <DashboardContext.Provider value={value}>{children}</DashboardContext.Provider>;
+  return (
+    <DashboardContext.Provider value={value}>
+      {children}
+    </DashboardContext.Provider>
+  );
 }
 
 export function useDashboard() {
   const ctx = useContext(DashboardContext);
   if (!ctx) {
-    throw new Error('useDashboard must be used within DashboardProvider');
+    throw new Error("useDashboard must be used within DashboardProvider");
   }
   return ctx;
 }
