@@ -1,5 +1,7 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'fs';
 import { dirname, join } from 'path';
+import { resolveFluxModel } from './flux-model';
+import { resolveOpenAiImageModel } from './openai-image-model';
 import { resolveOpenAiTextModel } from './openai-text-model';
 
 export type TextProvider = 'gemini' | 'deepseek' | 'openai';
@@ -73,14 +75,12 @@ export function describeAiProviders() {
     ...settings,
     textModel,
     imageModel:
-      settings.imageProvider === 'flux'
-        ? process.env.FLUX_MODEL || 'Rundiffusion/Juggernaut-Lightning-Flux'
-        : process.env.OPENAI_IMAGE_MODEL || 'gpt-image-1-mini',
+      settings.imageProvider === 'flux' ? resolveFluxModel() : resolveOpenAiImageModel(),
     keys: {
       gemini: Boolean(process.env.GEMINI_API_KEY),
       openai: Boolean(process.env.OPENAI_API_KEY),
       deepseek: Boolean(process.env.DEEPSEEK_API_KEY),
-      together: Boolean(process.env.TOGETHER_API_KEY),
+      fal: Boolean(process.env.FAL_KEY),
     },
   };
 }
