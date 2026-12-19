@@ -65,7 +65,7 @@ META_GRAPH_VERSION=v23.0
 ```
 
 6. Deploy. After the first URL is known, set `PUBLIC_API_URL` to that HTTPS origin (no trailing slash) and redeploy once.
-   Instagram/Threads need Meta to download `/uploads/...` from this origin — do **not** point it at ngrok-free or localhost.
+   Meta fetches images and videos from this origin in production. Local development also supports direct MP4 uploads to Instagram and rehosting stills for Instagram and Threads.
    Quick check: open `https://YOUR-SERVICE/.../uploads/generated/<file>.png` in a private browser tab; it must return the image, not HTML.
 
 Render sets `PORT` automatically; do not set `API_PORT`.

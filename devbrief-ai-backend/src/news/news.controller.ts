@@ -23,19 +23,20 @@ export class NewsController {
   @Post('reload')
   reload(
     @Query('limit') limit?: string,
-    @Body() body?: { excludeIds?: string[]; sourceIds?: string[] },
+    @Body() body?: { excludeIds?: string[]; sourceIds?: string[]; visual?: boolean },
   ) {
     return this.news.reloadQueue(
       Number(limit || 5),
       body?.excludeIds ?? [],
       body?.sourceIds ?? [],
+      body?.visual === true,
     );
   }
 
   @Get()
-  list(@Query('limit') limit?: string, @Query('ids') ids?: string) {
+  list(@Query('limit') limit?: string, @Query('ids') ids?: string, @Query('visual') visual?: string) {
     if (ids?.trim()) {
-      return this.news.listByIds(ids.split(',').map((id) => id.trim()).filter(Boolean));
+      return this.news.listByIds(ids.split(',').map((id) => id.trim()).filter(Boolean), visual === 'true');
     }
     return this.news.list(Number(limit || 50));
   }

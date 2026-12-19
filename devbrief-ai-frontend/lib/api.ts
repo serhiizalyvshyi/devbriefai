@@ -1,8 +1,11 @@
 import type {
   AiProviders,
   Article,
+  AudioChoice,
+  AudioTrack,
   CreateSourceInput,
   ImageProvider,
+  InstagramFormat,
   IngestResponse,
   NewsSource,
   Post,
@@ -55,8 +58,8 @@ export const api = {
       body: JSON.stringify({ ids }),
     }),
 
-  listArticlesByIds: (ids: string[]) =>
-    request<Article[]>(`/news?ids=${encodeURIComponent(ids.join(','))}`),
+  listArticlesByIds: (ids: string[], visual = false) =>
+    request<Article[]>(`/news?ids=${encodeURIComponent(ids.join(','))}&visual=${visual}`),
   deleteArticle: (id: string) => request<{ ok: boolean }>(`/news/${id}`, { method: 'DELETE' }),
   deleteArticles: (ids: string[]) =>
     request<{ ok: boolean; deleted: number }>('/news/delete', {
@@ -68,10 +71,10 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ sourceIds }),
     }),
-  reloadArticles: (limit = 5, excludeIds: string[] = [], sourceIds: string[] = []) =>
+  reloadArticles: (limit = 5, excludeIds: string[] = [], sourceIds: string[] = [], visual = false) =>
     request<ReloadResponse>(`/news/reload?limit=${limit}`, {
       method: 'POST',
-      body: JSON.stringify({ excludeIds, sourceIds }),
+      body: JSON.stringify({ excludeIds, sourceIds, visual }),
     }),
   listPosts: () => request<Post[]>('/posts'),
   deletePost: (id: string) => request<{ ok: boolean }>(`/posts/${id}`, { method: 'DELETE' }),
@@ -86,7 +89,13 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ notes, platforms }),
     }),
-  savePost: (id: string, data: { content?: string; imagePrompt?: string; imageHeadline?: string }) =>
+  searchAudio: (q: string, signal?: AbortSignal) =>
+    request<AudioTrack[]>('/publish/instagram/audio?' + new URLSearchParams({ type: 'music', q }), { signal }),
+  previewAudio: (id: string) => API + '/publish/instagram/audio/' + encodeURIComponent(id) + '/preview',
+  savePost: (id: string, data: {
+    content?: string; imagePrompt?: string; imageHeadline?: string;
+    instagramFormat?: InstagramFormat; reelAudio?: AudioChoice | null;
+  }) =>
     request<Post>(`/posts/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(data),
@@ -98,7 +107,7 @@ export const api = {
     }),
   approvePost: (id: string) => request<Post>(`/posts/${id}/approve`, { method: 'POST' }),
   rejectPost: (id: string) => request<Post>(`/posts/${id}/reject`, { method: 'POST' }),
-  publishApproved: () => request<unknown>('/publish/approved', { method: 'POST' }),
+  publishApproved: () => request<{ id: string; ok: boolean; error?: string }[]>('/publish/approved', { method: 'POST' }),
   getAiProviders: () => request<AiProviders>('/ai/providers'),
   setAiProviders: (data: { textProvider?: TextProvider; imageProvider?: ImageProvider }) =>
     request<AiProviders>('/ai/providers', {

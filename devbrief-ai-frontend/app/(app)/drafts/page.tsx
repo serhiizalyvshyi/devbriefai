@@ -140,7 +140,7 @@ export default function DraftsPage() {
         <Card>
           <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-muted-foreground">
-              No drafts yet. Generate posts from an article first.
+              No pending drafts. Open Articles to create more.
             </p>
             <Link href="/articles" className={cn(buttonVariants(), 'btn-cta')}>
               Open Articles
@@ -288,7 +288,9 @@ export default function DraftsPage() {
                     busyAction={dashboard.busyPostId === post.id ? dashboard.busy : ''}
                     onToggleCheck={() => toggleCheck(post.id)}
                     onChange={(patch) => dashboard.updateLocalPost(post.id, patch)}
-                    onSave={() => void dashboard.savePost(post)}
+                    onSave={(audio) => dashboard.savePost(post, undefined, audio)}
+                    saveError={dashboard.error}
+                    onFormat={(format) => void dashboard.savePost(post, format)}
                     onNewImage={() =>
                       void dashboard.regenerateImage(post.id, post.imagePrompt || undefined)
                     }

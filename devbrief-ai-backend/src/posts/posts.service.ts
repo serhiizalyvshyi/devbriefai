@@ -1,9 +1,9 @@
-import { Injectable } from '@nestjs/common';
-import { mkdir, writeFile } from 'fs/promises';
-import { join } from 'path';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { normalizeAsciiDashes } from '../common/ascii-dashes';
-import { buildStillDuo, parseStillDuo } from '../ai/still-duo';
-import { renderStillTextFrames } from '../ai/still-text-frame';
+import { parseStillDuo, type InstagramFormat, type StillDuo } from '../ai/still-duo';
+import { setInstagramFormat } from '../ai/instagram-video';
+import { createInstagramCarousel } from '../ai/instagram-frames';
+import { resolveAudio, type AudioChoice } from '../publishers/instagram/instagram-audio';
 import { PrismaService } from '../config/prisma.service';
 
 @Injectable()
@@ -27,53 +27,75 @@ export class PostsService {
     return { ok: true, deleted: result.count };
   }
   approve(id: string) {
-    return this.prisma.post.update({ where: { id }, data: { status: 'APPROVED' } });
+    return this.prisma.post.update({ where: { id }, data: { status: 'APPROVED', error: null } });
   }
   reject(id: string) {
     return this.prisma.post.update({ where: { id }, data: { status: 'DRAFT' } });
   }
-  async update(id: string, data: { content?: string; imagePrompt?: string; imageHeadline?: string }) {
-    const existing = await this.prisma.post.findUnique({ where: { id } });
+  async update(id: string, data: {
+    content?: string; imagePrompt?: string; imageHeadline?: string;
+    instagramFormat?: InstagramFormat; reelAudio?: AudioChoice | null;
+  }) {
+    const existing = await this.prisma.post.findUnique({
+      where: { id },
+      include: { article: { select: { title: true, summary: true, source: { select: { name: true } } } } },
+    });
     if (!existing) throw new Error('Post not found');
+    if (data.instagramFormat !== undefined && (existing.platform !== 'INSTAGRAM' ||
+        !['photos', 'videos', 'reel'].includes(data.instagramFormat))) {
+      throw new BadRequestException('Invalid Instagram format.');
+    }
 
     const content =
       data.content !== undefined ? normalizeAsciiDashes(data.content) : undefined;
-    let nextCarousel: object | undefined;
+    const headline = data.imageHeadline === undefined ? existing.imageHeadline :
+      normalizeAsciiDashes(data.imageHeadline);
+    let nextCarousel: StillDuo | undefined;
+    const saved = existing.platform === 'INSTAGRAM' ? parseStillDuo(existing.carouselJson) : null;
+    const format = data.instagramFormat ?? saved?.format;
+    if (data.reelAudio !== undefined && format !== 'reel') {
+      throw new BadRequestException('Instagram music is available for Reels only.');
+    }
+    if ((data.instagramFormat !== undefined || format) && !['DRAFT', 'FAILED'].includes(existing.status)) {
+      throw new ConflictException('Return the post to drafts before changing the video.');
+    }
 
-    // Instagram only: refresh tech-frame text card(s) when caption changes (no Flux spend).
-    if (content !== undefined && existing.platform === 'INSTAGRAM' && existing.imageUrl) {
-      const duo = parseStillDuo(existing.carouselJson);
-      const heroUrl =
-        duo?.slides.find((s) => s.role === 'hero')?.imageUrl || existing.imageUrl;
-      const frameBufs = await renderStillTextFrames(content);
-      const frameUrls: string[] = [];
-      for (let i = 0; i < frameBufs.length; i++) {
-        frameUrls.push(await this.saveGeneratedBuffer(frameBufs[i], `${id}-frame-${i + 1}`));
-      }
-      nextCarousel = buildStillDuo(heroUrl, frameUrls);
+    const reelAudio = data.reelAudio === undefined ? saved?.reelAudio :
+      data.reelAudio === null ? undefined : await resolveAudio(data.reelAudio, saved?.reelAudio);
+    // Reflow edited captions using the original local illustrations.
+    if (existing.platform === 'INSTAGRAM' && existing.imageUrl &&
+        ((content !== undefined && content !== existing.content) || headline !== existing.imageHeadline)) {
+      nextCarousel = await createInstagramCarousel({
+        id,
+        content: content ?? existing.content,
+        headline: headline?.trim() || existing.article.title,
+        articleTitle: existing.article.title, summary: existing.article.summary,
+        source: existing.article.source.name,
+        existing: saved,
+      });
+    }
+    if (format) {
+      const slides = nextCarousel ?? saved;
+      if (!slides) throw new BadRequestException('Create a carousel first.');
+      nextCarousel = await setInstagramFormat(slides, format);
+      if (reelAudio) nextCarousel.reelAudio = reelAudio;
+      else delete nextCarousel.reelAudio;
     }
 
     return this.prisma.post.update({
-      where: { id },
+      where: { id, updatedAt: existing.updatedAt },
       data: {
         ...(content !== undefined ? { content } : {}),
         ...(data.imagePrompt !== undefined ? { imagePrompt: data.imagePrompt } : {}),
         ...(data.imageHeadline !== undefined
-          ? { imageHeadline: normalizeAsciiDashes(data.imageHeadline) }
+          ? { imageHeadline: headline }
           : {}),
-        ...(nextCarousel ? { carouselJson: nextCarousel } : {}),
+        ...(nextCarousel ? {
+          imageUrl: nextCarousel.slides[0].imageUrl,
+          carouselJson: nextCarousel as object,
+        } : {}),
       },
       include: { article: { include: { source: true } } },
     });
-  }
-
-  private async saveGeneratedBuffer(buffer: Buffer, key: string) {
-    const dir = join(process.cwd(), 'uploads', 'generated');
-    await mkdir(dir, { recursive: true });
-    const filename = `${key}-${Date.now()}.png`;
-    await writeFile(join(dir, filename), buffer);
-    const port = process.env.API_PORT || '4000';
-    const publicBase = (process.env.PUBLIC_API_URL || `http://localhost:${port}`).replace(/\/$/, '');
-    return `${publicBase}/uploads/generated/${filename}`;
   }
 }

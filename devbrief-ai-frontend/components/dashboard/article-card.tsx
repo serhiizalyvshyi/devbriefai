@@ -84,6 +84,7 @@ export function ArticleCard({
             />
             <div className="flex min-w-0 flex-1 flex-wrap gap-2">
               <Badge variant="secondary">{article.source.name}</Badge>
+              {article.imageCount != null && <Badge variant="accent">{article.imageCount} article images</Badge>}
               <Badge variant={statusVariant(article.status)}>{article.status}</Badge>
               {article.relevanceScore != null && (
                 <Badge variant="outline">Score {article.relevanceScore}</Badge>

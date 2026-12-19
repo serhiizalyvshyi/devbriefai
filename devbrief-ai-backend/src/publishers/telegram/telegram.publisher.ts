@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import axios from 'axios';
+import axios, { type AxiosRequestConfig } from 'axios';
 import { readFileSync, existsSync } from 'fs';
 import { basename, join } from 'path';
 import { Publisher, type PublishOptions } from '../publisher.interface';
@@ -23,17 +23,17 @@ export class TelegramPublisher implements Publisher {
     if (!token || !chatId) throw new Error('Telegram credentials missing');
 
     const base = `https://api.telegram.org/bot${token}`;
-    const text = toTelegramHtml(content, articleUrl);
     const images = (options?.imageUrls?.length ? options.imageUrls : imageUrl ? [imageUrl] : []).filter(
       Boolean,
     );
+    const text = toTelegramHtml(content, articleUrl, images.length ? CAPTION_LIMIT : 4096);
 
     if (images.length >= 2) {
       return this.sendMediaGroup(base, chatId, images, text);
     }
 
     if (images[0]) {
-      const caption = text.slice(0, CAPTION_LIMIT);
+      const caption = text;
       const localPath = this.resolveLocalUpload(images[0]);
       let photoData: any;
 
@@ -46,12 +46,12 @@ export class TelegramPublisher implements Publisher {
           filename: basename(localPath),
           contentType: 'image/png',
         });
-        ({ data: photoData } = await axios.post(`${base}/sendPhoto`, form, {
+        ({ data: photoData } = await this.send(base, 'sendPhoto', form, {
           headers: form.getHeaders(),
           maxBodyLength: Infinity,
         }));
       } else {
-        ({ data: photoData } = await axios.post(`${base}/sendPhoto`, {
+        ({ data: photoData } = await this.send(base, 'sendPhoto', {
           chat_id: chatId,
           photo: images[0],
           caption,
@@ -65,7 +65,7 @@ export class TelegramPublisher implements Publisher {
       };
     }
 
-    const { data } = await axios.post(`${base}/sendMessage`, {
+    const { data } = await this.send(base, 'sendMessage', {
       chat_id: chatId,
       text,
       parse_mode: 'HTML',
@@ -74,8 +74,18 @@ export class TelegramPublisher implements Publisher {
     return { externalId: String(data?.result?.message_id || ''), raw: data };
   }
 
-  private async sendMediaGroup(base: string, chatId: string, images: string[], htmlCaption: string) {
-    const caption = htmlCaption.slice(0, CAPTION_LIMIT);
+  private async send(base: string, method: string, body: unknown, config?: AxiosRequestConfig) {
+    try {
+      return await axios.post(`${base}/${method}`, body, config);
+    } catch (error) {
+      if (!axios.isAxiosError(error)) throw error;
+      const response = error.response;
+      const reason = response?.data?.description || error.code || 'Network error';
+      throw new Error(`Telegram ${method} (${response?.status ?? 'network'}): ${reason}`);
+    }
+  }
+
+  private async sendMediaGroup(base: string, chatId: string, images: string[], caption: string) {
     const form = new FormData();
     form.append('chat_id', chatId);
 
@@ -103,7 +113,7 @@ export class TelegramPublisher implements Publisher {
     });
 
     form.append('media', JSON.stringify(media));
-    const { data } = await axios.post(`${base}/sendMediaGroup`, form, {
+    const { data } = await this.send(base, 'sendMediaGroup', form, {
       headers: form.getHeaders(),
       maxBodyLength: Infinity,
     });
@@ -125,14 +135,20 @@ export class TelegramPublisher implements Publisher {
 }
 
 /** Replace a trailing bare URL with an HTML "Read the article" link. */
-function toTelegramHtml(content: string, articleUrl?: string): string {
+function toTelegramHtml(content: string, articleUrl: string | undefined, limit: number): string {
   const trimmed = content.trim();
   const extracted = extractTrailingUrl(trimmed);
   const href = (articleUrl || extracted?.url || '').trim();
-  const body = extracted ? extracted.body : trimmed;
-  const escaped = escapeHtml(body).trimEnd();
-  if (!href || !isHttpUrl(href)) return escaped;
-  return `${escaped}\n\n<a href="${escapeHtmlAttr(href)}">Read the article</a>`;
+  const label = 'Read the article';
+  const link = isHttpUrl(href) ? `<a href="${escapeHtmlAttr(href)}">${label}</a>` : '';
+  // Telegram counts the visible text after parsing HTML. Keep the link and entities intact.
+  const budget = limit - (link ? label.length + 2 : 0);
+  let body = extracted ? extracted.body : trimmed;
+  if (body.length > budget) {
+    const prefix = body.slice(0, budget - 1).replace(/[\uD800-\uDBFF]$/, '');
+    body = prefix.replace(/\s\S{0,40}$/, '').trimEnd() + '…';
+  }
+  return [escapeHtml(body), link].filter(Boolean).join('\n\n');
 }
 
 function extractTrailingUrl(text: string): { body: string; url: string } | undefined {

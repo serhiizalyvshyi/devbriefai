@@ -74,6 +74,12 @@ export default function ArticlesPage() {
             disabled={Boolean(dashboard.busy)}
             onToggle={dashboard.togglePlatform}
           />
+          {dashboard.selectedPlatforms.includes('INSTAGRAM') && (
+            <p className="mt-3 text-sm text-muted-foreground">
+              Instagram targets 70% swipeable video carousels and 30% Reels.
+              Technical guides favor carousels and major announcements favor Reels. Change the format in Drafts.
+            </p>
+          )}
           {dashboard.selectedPlatforms.length === 0 && (
             <p className="mt-3 text-sm text-destructive">
               Select at least one platform before generating drafts.

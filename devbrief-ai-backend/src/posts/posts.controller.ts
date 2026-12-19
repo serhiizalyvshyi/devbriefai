@@ -8,5 +8,5 @@ export class PostsController {
   @Delete(':id') remove(@Param('id') id: string) { return this.posts.remove(id); }
   @Post(':id/approve') approve(@Param('id') id: string) { return this.posts.approve(id); }
   @Post(':id/reject') reject(@Param('id') id: string) { return this.posts.reject(id); }
-  @Patch(':id') update(@Param('id') id: string, @Body() body: { content?: string; imagePrompt?: string; imageHeadline?: string }) { return this.posts.update(id, body); }
+  @Patch(':id') update(@Param('id') id: string, @Body() body: Parameters<PostsService['update']>[1]) { return this.posts.update(id, body); }
 }

@@ -4,6 +4,7 @@ export type NewsSource = {
   url: string;
   rssUrl: string | null;
   enabled: boolean;
+  topic?: string | null;
   priority: number;
   createdAt: string;
   updatedAt: string;
@@ -14,6 +15,7 @@ export type ArticleSource = {
 };
 
 export type Article = {
+  imageCount?: number;
   id: string;
   title: string;
   url: string;
@@ -35,18 +37,36 @@ export type TikTokCarousel = {
   slides: TikTokSlide[];
 };
 
+export type InstagramFormat = 'photos' | 'videos' | 'reel';
+
+export type AudioTrack = {
+  id: string;
+  title: string;
+  artist: string;
+  durationMs: number;
+  type: 'music' | 'original_sound';
+};
+export type AudioChoice = { id: string; volume: number };
+export type ReelAudio = AudioTrack & AudioChoice;
+
 export type StillDuoSlide = {
-  role: "hero" | "textFrame";
+  role: "hero" | "textFrame" | "cta";
   imageUrl: string;
+  videoUrl?: string;
   page?: number;
+  illustration?: { description: string };
 };
 
 export type StillDuo = {
   kind: "STILL_DUO";
+  format?: InstagramFormat;
+  reelUrl?: string;
+  reelAudio?: ReelAudio;
   slides: StillDuoSlide[];
 };
 
 export type Post = {
+  hasLocalEdits?: boolean;
   id: string;
   platform: string;
   content: string;

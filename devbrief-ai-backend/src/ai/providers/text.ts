@@ -32,7 +32,7 @@ function modelFor(provider: TextProvider) {
   return resolveOpenAiTextModel();
 }
 
-export async function completeJson(system: string, user: string) {
+export async function completeJson(system: string, user: string, previews?: string[]) {
   const { textProvider } = getAiProviderSettings();
   const client = createClient(textProvider);
   const res = await client.chat.completions.create({
@@ -40,8 +40,14 @@ export async function completeJson(system: string, user: string) {
     response_format: { type: 'json_object' },
     messages: [
       { role: 'system', content: system },
-      { role: 'user', content: user },
+      {
+        role: 'user',
+        content: previews?.length ? [
+          { type: 'text', text: user },
+          ...previews.map(url => ({ type: 'image_url' as const, image_url: { url } })),
+        ] : user,
+      },
     ],
-  });
+  }, previews ? { timeout: 15000, maxRetries: 0 } : undefined);
   return JSON.parse(res.choices[0]?.message?.content || '{}');
 }

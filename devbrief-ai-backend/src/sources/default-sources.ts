@@ -5,11 +5,28 @@ export type DefaultSource = {
   priority: number;
 };
 
-/**
- * Catalog of popular tech / programming feeds.
- * Seeded as available sources; UI checkboxes stay off until the operator selects them.
- */
+// The full catalog stays available for manual selection. Only these feeds start enabled.
+export const VISUAL_TOPICS = new Map<string, string>([
+  ['AWS Machine Learning Blog', 'AI'],
+  ['NVIDIA Developer Blog', 'AI'],
+  ['Anthropic News', 'AI'],
+  ['Mistral AI News', 'AI'],
+  ['VS Code', 'Coding'],
+  ['Google Developers Blog', 'Coding'],
+  ['Visual Studio Blog', 'Coding'],
+  ['Smashing Magazine', 'Coding'],
+  ['Android Developers', 'Tech news'],
+  ['Cloudflare Blog', 'Tech news'],
+  ['Engineering at Meta', 'Tech news'],
+  ['Google Cloud', 'Tech news'],
+]);
+
 export const DEFAULT_SOURCES: DefaultSource[] = [
+  { name: 'VS Code', url: 'https://code.visualstudio.com', rssUrl: 'https://code.visualstudio.com/feed.xml', priority: 95 },
+  { name: 'Visual Studio Blog', url: 'https://devblogs.microsoft.com/visualstudio/', rssUrl: 'https://devblogs.microsoft.com/visualstudio/feed/', priority: 83 },
+  { name: 'Android Developers', url: 'https://developer.android.com/blog', rssUrl: 'https://android-developers.googleblog.com/feeds/posts/default', priority: 90 },
+  { name: 'Google Cloud', url: 'https://cloud.google.com/blog', rssUrl: 'https://cloudblog.withgoogle.com/rss/', priority: 82 },
+  { name: 'Anthropic News', url: 'https://www.anthropic.com/news', rssUrl: 'https://raw.githubusercontent.com/Olshansk/rss-feeds/main/feeds/feed_anthropic_news.xml', priority: 90 },
   { name: 'TechCrunch', url: 'https://techcrunch.com', rssUrl: 'https://techcrunch.com/feed/', priority: 90 },
   { name: 'The Verge', url: 'https://www.theverge.com', rssUrl: 'https://www.theverge.com/rss/index.xml', priority: 85 },
   { name: 'Ars Technica', url: 'https://arstechnica.com', rssUrl: 'https://feeds.arstechnica.com/arstechnica/index', priority: 85 },
@@ -41,7 +58,6 @@ export const DEFAULT_SOURCES: DefaultSource[] = [
   { name: 'Python Insider', url: 'https://blog.python.org', rssUrl: 'https://blog.python.org/feeds/posts/default', priority: 72 },
   { name: 'Rust Blog', url: 'https://blog.rust-lang.org', rssUrl: 'https://blog.rust-lang.org/feed.xml', priority: 74 },
 
-  // High-signal AI / coding-agent / platform feeds (catalog only; UI stays unchecked until selected)
   { name: 'Simon Willison', url: 'https://simonwillison.net', rssUrl: 'https://simonwillison.net/atom/everything/', priority: 92 },
   { name: 'Hugging Face Blog', url: 'https://huggingface.co/blog', rssUrl: 'https://huggingface.co/blog/feed.xml', priority: 90 },
   { name: 'Google DeepMind', url: 'https://deepmind.google/blog', rssUrl: 'https://deepmind.google/blog/rss.xml', priority: 89 },

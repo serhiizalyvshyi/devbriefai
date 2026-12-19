@@ -75,8 +75,7 @@ model Post {
   imageHeadline String?
   imageUrl     String?
   /// TikTok: { slides: [{ headline, subtext?, imagePrompt, imageUrl? }] }
-  /// Instagram only: { kind: "STILL_DUO", slides: [{ role: "hero"|"textFrame", imageUrl, page? }] }
-  /// textFrame may repeat across pages so the full caption fits without clipping.
+  /// Instagram only: { kind: "STILL_DUO", slides: [{ role: "hero"|"textFrame"|"cta", imageUrl, page?, illustration? }] }
   carouselJson Json?
   status       PostStatus @default(DRAFT)
   scheduledAt  DateTime?

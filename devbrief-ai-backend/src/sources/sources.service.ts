@@ -1,7 +1,7 @@
 import { ConflictException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../config/prisma.service';
-import { DEFAULT_SOURCES } from './default-sources';
+import { DEFAULT_SOURCES, VISUAL_TOPICS } from './default-sources';
 import { CreateSourceDto } from './dto/create-source.dto';
 import { UpdateSourceDto } from './dto/update-source.dto';
 
@@ -27,8 +27,7 @@ export class SourcesService implements OnModuleInit {
             name: source.name,
             url: source.url,
             rssUrl: source.rssUrl,
-            // Available in the catalog; operator must tick the checkbox to search.
-            enabled: true,
+            enabled: VISUAL_TOPICS.has(source.name),
             priority: source.priority,
           },
         });
@@ -43,8 +42,10 @@ export class SourcesService implements OnModuleInit {
     if (created) this.logger.log(`Seeded ${created} default tech sources`);
   }
 
-  list() {
-    return this.prisma.source.findMany({ orderBy: [{ priority: 'desc' }, { name: 'asc' }] });
+  async list() {
+    const sources = await this.prisma.source.findMany({ orderBy: [{ priority: 'desc' }, { name: 'asc' }] });
+    return sources.map(source => ({ ...source, topic: VISUAL_TOPICS.get(source.name) ?? null }))
+      .sort((a, b) => Number(Boolean(b.topic)) - Number(Boolean(a.topic)));
   }
 
   async create(dto: CreateSourceDto) {

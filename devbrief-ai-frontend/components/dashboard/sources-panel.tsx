@@ -17,6 +17,7 @@ type SourcesPanelProps = {
   onCreate: (input: { name: string; url: string; rssUrl: string }) => Promise<void> | void;
   onToggleSelect: (id: string) => void;
   onSelectAll: () => void;
+  onSelectVisual: () => void;
   onSelectNone: () => void;
   onDelete: (id: string) => Promise<void> | void;
   onDeleteMany: (ids: string[]) => Promise<void> | void;
@@ -29,6 +30,7 @@ export function SourcesPanel({
   onCreate,
   onToggleSelect,
   onSelectAll,
+  onSelectVisual,
   onSelectNone,
   onDelete,
   onDeleteMany,
@@ -56,7 +58,7 @@ export function SourcesPanel({
     const q = query.trim().toLowerCase();
     if (!q) return sources;
     return sources.filter((source) => {
-      const haystack = `${source.name} ${source.url} ${source.rssUrl || ''}`.toLowerCase();
+      const haystack = `${source.name} ${source.topic || ''} ${source.url} ${source.rssUrl || ''}`.toLowerCase();
       return haystack.includes(q);
     });
   }, [sources, query]);
@@ -82,6 +84,9 @@ export function SourcesPanel({
             {selectedSourceIds.length} selected · tick feeds for search or bulk delete
           </p>
           <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" disabled={locked} onClick={onSelectVisual}>
+              Select visual feeds ({sources.filter(source => source.topic).length})
+            </Button>
             <Button type="button" variant="secondary" size="sm" disabled={locked} onClick={onSelectAll}>
               Select all
             </Button>
@@ -167,7 +172,7 @@ export function SourcesPanel({
                 type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Name, site, or RSS…"
+                placeholder="AI, Coding, Tech news, name or URL…"
                 className="h-10 w-full max-w-md rounded-[10px] border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </div>
@@ -191,12 +196,17 @@ export function SourcesPanel({
                   const isSelected = selected.has(source.id);
                   const canSearch = Boolean(source.rssUrl);
                   return (
-                    <Card key={source.id} className={isSelected ? 'border-accent/40' : undefined}>
+                    <Card
+                      key={source.id}
+                      className={source.enabled
+                        ? 'border-emerald-300 bg-emerald-50 dark:border-emerald-700 dark:bg-emerald-950/50'
+                        : undefined}
+                    >
                       <CardHeader>
                         <label className="flex cursor-pointer items-start gap-3">
                           <input
                             type="checkbox"
-                            className="mt-1 size-4 accent-[hsl(var(--accent))]"
+                            className="mt-1 size-4 shrink-0 accent-accent"
                             checked={isSelected}
                             disabled={locked || !canSearch}
                             onChange={() => onToggleSelect(source.id)}
@@ -204,12 +214,19 @@ export function SourcesPanel({
                           <div className="min-w-0 space-y-2">
                             <div className="flex flex-wrap items-center gap-2">
                               <CardTitle className="text-base">{source.name}</CardTitle>
-                              <Badge variant={isSelected ? 'accent' : 'outline'}>
+                              {source.enabled && (
+                                <Badge variant="success" className="gap-1.5 text-emerald-800">
+                                  <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+                                  Active
+                                </Badge>
+                              )}
+                              {source.topic && <Badge variant="secondary">{source.topic}</Badge>}
+                              <Badge variant={isSelected ? 'secondary' : 'outline'}>
                                 {isSelected ? 'selected' : 'skipped'}
                               </Badge>
                               {!canSearch && <Badge variant="warning">no RSS</Badge>}
                             </div>
-                            <div className="space-y-1 text-sm text-muted-foreground">
+                            <div className="space-y-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">
                               <p>
                                 Site:{' '}
                                 <a

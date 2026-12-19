@@ -7,7 +7,7 @@ import { TelegramPublisher } from './telegram/telegram.publisher';
 import { ThreadsPublisher } from './threads/threads.publisher';
 import { InstagramPublisher } from './instagram/instagram.publisher';
 import { TikTokPublisher } from './tiktok/tiktok.publisher';
-import type { Publisher } from './publisher.interface';
+import type { Publisher, PublishOptions } from './publisher.interface';
 
 @Injectable()
 export class PublishersService {
@@ -30,42 +30,48 @@ export class PublishersService {
       try {
         const publisher = this.resolvePublisher(post.platform);
         let imageUrl = post.imageUrl ?? undefined;
-        let carouselJson = post.carouselJson;
-        if (!imageUrl && post.platform !== 'TIKTOK') {
+        const carouselJson = post.carouselJson;
+        if (!imageUrl && (post.platform === 'THREADS' || post.platform === 'TELEGRAM')) {
           const sibling = await this.prisma.post.findFirst({
             where: {
               articleId: post.articleId,
-              platform: { not: 'TIKTOK' },
+              platform: { in: ['THREADS', 'TELEGRAM'] },
               imageUrl: { not: null },
             },
-            select: { imageUrl: true, carouselJson: true },
+            select: { imageUrl: true },
           });
           imageUrl = sibling?.imageUrl ?? undefined;
-          // Only Instagram may inherit a still-duo carousel from a sibling.
-          if (post.platform === 'INSTAGRAM' && !carouselJson && sibling?.carouselJson) {
-            carouselJson = sibling.carouselJson;
-          }
         }
 
-        let imageUrls: string[] | undefined;
+        const options: PublishOptions = {};
         if (post.platform === 'TIKTOK') {
-          imageUrls = carouselImageUrls(parseTikTokCarousel(carouselJson)).map((url) =>
+          options.imageUrls = carouselImageUrls(parseTikTokCarousel(carouselJson)).map((url) =>
             this.toPublicUploadUrl(url),
           );
         } else if (post.platform === 'INSTAGRAM') {
-          const duo = stillDuoImageUrls(parseStillDuo(carouselJson)).map((url) =>
-            this.toPublicUploadUrl(url),
-          );
-          imageUrls = duo.length >= 2 ? duo : undefined;
+          const duo = parseStillDuo(carouselJson);
+          if (duo?.format === 'reel') {
+            if (!duo.reelUrl) throw new Error('Render the Reel before publishing.');
+            if (carouselJson && typeof carouselJson === 'object' && 'reelAudio' in carouselJson &&
+                carouselJson.reelAudio != null && !duo.reelAudio) throw new Error('Choose a valid soundtrack before publishing.');
+            if (duo.reelAudio) options.reelAudio = { id: duo.reelAudio.id, volume: duo.reelAudio.volume };
+            options.reelUrl = this.toPublicUploadUrl(duo.reelUrl);
+          } else if (duo?.format === 'videos') {
+            options.videoUrls = duo.slides.map(slide => {
+              if (!slide.videoUrl) throw new Error('Render all video slides before publishing.');
+              return this.toPublicUploadUrl(slide.videoUrl);
+            });
+          } else {
+            const images = stillDuoImageUrls(duo).map(url => this.toPublicUploadUrl(url));
+            options.imageUrls = images.length >= 2 ? images : undefined;
+          }
         }
 
         const result = await publisher.publish(
           normalizeAsciiDashes(post.content),
           post.article.url,
           imageUrl,
-          {
-            imageUrls,
-          },
+          options,
         );
         await this.prisma.post.update({
           where: { id: post.id },

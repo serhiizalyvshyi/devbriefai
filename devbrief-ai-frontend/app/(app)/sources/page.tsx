@@ -16,7 +16,7 @@ export default function SourcesPage() {
       <PageHeader
         eyebrow="Step 1"
         title="Sources"
-        description="Add RSS feeds and tick which ones to search. Then go to Articles and reload."
+        description="Start with feeds that publish screenshots, diagrams and charts, or choose your own. Reload Articles to apply your selection."
         actions={
           <Link href="/articles" className={cn(buttonVariants(), 'btn-cta')}>
             Continue to Articles
@@ -31,6 +31,7 @@ export default function SourcesPage() {
         onCreate={dashboard.createSource}
         onToggleSelect={dashboard.toggleSelectSource}
         onSelectAll={dashboard.selectAllSources}
+        onSelectVisual={dashboard.selectVisualSources}
           onSelectNone={dashboard.selectNoSources}
           onDelete={dashboard.deleteSource}
           onDeleteMany={dashboard.deleteSources}

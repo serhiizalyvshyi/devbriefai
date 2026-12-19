@@ -1,5 +1,6 @@
 import { HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'fs/promises';
 import { join } from 'path';
 import axios from 'axios';
@@ -27,8 +28,10 @@ import { completeJson } from './providers/text';
 import { renderTikTokSlide } from './slide-overlay';
 import { resolveStillHeadline, renderStillWithSourceBadge } from './still-overlay';
 import { enrichSceneWithTopicMotif } from './topic-scene-motifs';
-import { buildStillDuo } from './still-duo';
-import { renderStillTextFrames } from './still-text-frame';
+import { createInstagramCarousel, NoArticleVisuals, requireArticleImages } from './instagram-frames';
+import { setInstagramFormat } from './instagram-video';
+import { chooseInstagramFormat } from './instagram-format';
+import { parseStillDuo, type StillDuo } from './still-duo';
 import {
   TIKTOK_SLIDE_COUNT,
   parseTikTokCarousel,
@@ -124,7 +127,8 @@ export class AiService {
 
   async scoreNew() {
     const articles = await this.prisma.article.findMany({
-      where: { status: 'NEW' },
+      where: { status: 'NEW', source: { enabled: true } },
+      orderBy: { fetchedAt: 'desc' },
       take: 30,
       include: { source: true },
     });
@@ -248,7 +252,8 @@ export class AiService {
 
   async generateDrafts() {
     const articles = await this.prisma.article.findMany({
-      where: { status: 'SELECTED', posts: { none: {} } },
+      where: { status: 'SELECTED', source: { enabled: true }, posts: { none: {} } },
+      orderBy: { fetchedAt: 'desc' },
       take: 10,
       include: { source: true },
     });
@@ -268,7 +273,16 @@ export class AiService {
         skippedDuplicates++;
         continue;
       }
-      await this.generateForArticle(article.id);
+      try {
+        await this.generateForArticle(article.id);
+      } catch (error) {
+        if (!(error instanceof NoArticleVisuals)) throw error;
+        // Keep the article available for manual selection on other platforms.
+        await this.prisma.article.update({
+          where: { id: article.id }, data: { status: 'SCORED', aiReason: error.message },
+        });
+        continue;
+      }
       covered.push({ id: article.id, title: article.title, summary: article.summary });
       generated++;
     }
@@ -298,11 +312,11 @@ export class AiService {
       );
     }
 
-    const published = await this.prisma.post.findMany({
-      where: { articleId, platform: { in: platforms }, status: 'PUBLISHED' },
-      select: { platform: true },
+    const existing = await this.prisma.post.findMany({
+      where: { articleId, platform: { in: platforms } },
+      select: { platform: true, status: true, carouselJson: true },
     });
-    const publishedSet = new Set(published.map((post) => post.platform));
+    const publishedSet = new Set(existing.filter(post => post.status === 'PUBLISHED').map(post => post.platform));
     const platformsToWrite = platforms.filter((platform) => !publishedSet.has(platform));
     if (!platformsToWrite.length) {
       throw new HttpException(
@@ -311,18 +325,22 @@ export class AiService {
       );
     }
 
+    const candidates = platformsToWrite.includes('INSTAGRAM')
+      ? await requireArticleImages(article.url) : undefined;
+    const figures = candidates?.map(({ description, context }) => ({ description, context }));
     let result: Record<string, unknown>;
     try {
       result = await completeJson(
         postSystemPrompt(platformsToWrite),
-        postPrompt(article, editorNotes, platformsToWrite),
+        postPrompt(article, editorNotes, platformsToWrite, figures),
       );
     } catch (error) {
       mapAiError(error);
     }
 
+    const coverHeadline = normalizeAsciiDashes(coerceAiText(result.imageHeadline).trim());
     const imageHeadline = resolveStillHeadline({
-      imageHeadline: coerceAiText(result.imageHeadline).trim(),
+      imageHeadline: coverHeadline,
       articleTitle: article.title,
       articleSummary: article.summary,
     });
@@ -340,6 +358,30 @@ export class AiService {
       ? this.normalizeTikTokSlides(result.tiktokSlides, article.title)
       : null;
 
+    // Verify and render before replacing any drafts. A rejected story leaves existing work intact.
+    let carousel: StillDuo | undefined;
+    if (candidates) {
+      const saved = parseStillDuo(existing.find(post => post.platform === 'INSTAGRAM')?.carouselJson);
+      const slides = await createInstagramCarousel({
+        id: randomUUID(), content: contentByPlatform.INSTAGRAM, headline: coverHeadline || article.title,
+        articleTitle: article.title, summary: article.summary,
+        source: article.source.name, articleUrl: article.url, candidates,
+      });
+      let format = saved?.format;
+      if (!format) {
+        const count = (value: 'videos' | 'reel') => this.prisma.post.count({
+          where: {
+            platform: 'INSTAGRAM',
+            carouselJson: { path: ['format'], equals: value },
+          },
+        });
+        const [videos, reels] = await Promise.all([count('videos'), count('reel')]);
+        format = chooseInstagramFormat({ videos, reels }, result.instagramStoryType, article.title, slides);
+      }
+      carousel = await setInstagramFormat(slides, format);
+      if (saved?.reelAudio) carousel.reelAudio = saved.reelAudio;
+    }
+
     const posts = await this.prisma.$transaction(async (tx) => {
       await tx.post.deleteMany({
         where: {
@@ -356,8 +398,15 @@ export class AiService {
               articleId,
               platform,
               content: contentByPlatform[platform],
-              imagePrompt: platform === 'TIKTOK' ? 'TikTok 5-slide carousel (text overlay)' : imagePrompt,
-              ...(platform !== 'TIKTOK' ? { imageHeadline } : {}),
+              ...(platform === 'INSTAGRAM' && carousel ? {
+                imageUrl: carousel.slides[0].imageUrl,
+                carouselJson: carousel as object,
+              } : {}),
+              imagePrompt: platform === 'TIKTOK' ? 'TikTok 5-slide carousel (text overlay)' :
+                platform === 'INSTAGRAM' ? null : imagePrompt,
+              ...(platform !== 'TIKTOK' ? {
+                imageHeadline: platform === 'INSTAGRAM' ? coverHeadline || article.title : imageHeadline,
+              } : {}),
               ...(platform === 'TIKTOK' && tiktokCarousel
                 ? { carouselJson: tiktokCarousel as object }
                 : {}),
@@ -369,13 +418,10 @@ export class AiService {
 
     await this.prisma.article.update({ where: { id: articleId }, data: { status: 'SELECTED' } });
 
-    const stillImageTarget =
-      posts.find((p) => p.platform === 'INSTAGRAM') ||
-      posts.find((p) => p.platform === 'TELEGRAM') ||
-      posts.find((p) => p.platform === 'THREADS');
-    if (stillImageTarget && platformsToWrite.some((p) => p !== 'TIKTOK')) {
+    const sharedStill = posts.find(p => p.platform === 'TELEGRAM' || p.platform === 'THREADS');
+    if (sharedStill) {
       try {
-        await this.generatePostImage(stillImageTarget.id, imagePrompt);
+        await this.generatePostImage(sharedStill.id, imagePrompt);
       } catch (error) {
         console.error('Image generation failed', error instanceof Error ? error.message : error);
       }
@@ -406,6 +452,29 @@ export class AiService {
 
     if (post.platform === 'TIKTOK') {
       return this.generateTikTokCarousel(postId);
+    }
+    if (post.platform === 'INSTAGRAM') {
+      const saved = parseStillDuo(post.carouselJson);
+      const format = saved?.format;
+      const slides = await createInstagramCarousel({
+        id: post.id,
+        content: post.content,
+        headline: post.imageHeadline?.trim() || post.article.title,
+        articleTitle: post.article.title, summary: post.article.summary,
+        source: post.article.source.name,
+        articleUrl: post.article.url,
+      });
+      const carousel = format ? await setInstagramFormat(slides, format) : slides;
+      if (saved?.reelAudio) carousel.reelAudio = saved.reelAudio;
+      return this.prisma.post.update({
+        where: { id: post.id, updatedAt: post.updatedAt },
+        data: {
+          imageUrl: carousel.slides[0].imageUrl,
+          carouselJson: carousel as object,
+          imagePrompt: null,
+        },
+        include: { article: { include: { source: true } } },
+      });
     }
 
     const topicParts = [
@@ -455,28 +524,14 @@ export class AiService {
     );
     const imageUrl = await this.saveGeneratedBuffer(composited, postId);
 
-    // Text-frame second image is Instagram-only. Threads/Telegram keep a single hero still.
     const stillPosts = await this.prisma.post.findMany({
       where: {
         articleId: post.articleId,
-        platform: { in: ['THREADS', 'INSTAGRAM', 'TELEGRAM'] },
+        platform: { in: ['THREADS', 'TELEGRAM'] },
         status: { in: ['DRAFT', 'FAILED', 'APPROVED'] },
       },
-      select: { id: true, content: true, platform: true },
+      select: { id: true },
     });
-
-    const igPost = stillPosts.find((p) => p.platform === 'INSTAGRAM');
-    let igDuo: object | null = null;
-    if (igPost) {
-      const frameBufs = await renderStillTextFrames(igPost.content || post.content);
-      const frameUrls: string[] = [];
-      for (let i = 0; i < frameBufs.length; i++) {
-        frameUrls.push(
-          await this.saveGeneratedBuffer(frameBufs[i], `${igPost.id}-frame-${i + 1}`),
-        );
-      }
-      igDuo = buildStillDuo(imageUrl, frameUrls);
-    }
 
     await Promise.all(
       stillPosts.map((still) =>
@@ -486,8 +541,7 @@ export class AiService {
             imageUrl,
             imagePrompt: basePrompt,
             imageHeadline: topicHeadline,
-            carouselJson:
-              still.platform === 'INSTAGRAM' && igDuo ? igDuo : Prisma.DbNull,
+            carouselJson: Prisma.DbNull,
           },
         }),
       ),

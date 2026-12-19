@@ -19,7 +19,7 @@ import {
   readSelectedSourceIds,
   writeSelectedSourceIds,
 } from "@/lib/source-prefs";
-import type { Article, NewsSource, Post, PostPlatform } from "@/lib/types";
+import type { Article, AudioChoice, InstagramFormat, NewsSource, Post, PostPlatform } from "@/lib/types";
 
 const ARTICLE_LIMIT = 5;
 const DEFAULT_PLATFORMS: PostPlatform[] = ["TELEGRAM", "THREADS", "INSTAGRAM"];
@@ -52,6 +52,7 @@ type DashboardContextValue = {
   }) => Promise<void>;
   toggleSelectSource: (id: string) => void;
   selectAllSources: () => void;
+  selectVisualSources: () => void;
   selectNoSources: () => void;
   deleteSource: (id: string) => Promise<void>;
   deleteSources: (ids: string[]) => Promise<void>;
@@ -61,7 +62,7 @@ type DashboardContextValue = {
   deletePosts: (ids: string[]) => Promise<void>;
   scoreArticle: (id: string) => Promise<void>;
   generateForArticle: (id: string) => Promise<boolean>;
-  savePost: (post: Post) => Promise<void>;
+  savePost: (post: Post, instagramFormat?: InstagramFormat, audio?: AudioChoice | null) => Promise<boolean>;
   regenerateImage: (postId: string, prompt?: string) => Promise<void>;
   approvePost: (id: string) => Promise<boolean>;
   approvePosts: (ids: string[]) => Promise<boolean>;
@@ -77,7 +78,11 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const [sources, setSources] = useState<NewsSource[]>([]);
   const [selectedSourceIds, setSelectedSourceIds] = useState<string[]>([]);
   const [articles, setArticles] = useState<Article[]>([]);
-  const [posts, setPosts] = useState<Post[]>([]);
+  const [allPosts, setPosts] = useState<Post[]>([]);
+  const posts = useMemo(
+    () => allPosts.filter((post) => post.status !== "PUBLISHED"),
+    [allPosts],
+  );
   const [selectedArticleId, setSelectedArticleId] = useState<string | null>(
     null,
   );
@@ -119,7 +124,8 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     async function boot() {
       setBooting(true);
       try {
-        setSelectedPlatforms(readSelectedPlatforms(DEFAULT_PLATFORMS));
+        const platforms = readSelectedPlatforms(DEFAULT_PLATFORMS);
+        setSelectedPlatforms(platforms);
         const [nextSources, nextPosts] = await Promise.all([
           api.listSources(),
           api.listPosts(),
@@ -131,7 +137,8 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
             .filter((source) => source.rssUrl)
             .map((source) => source.id),
         );
-        const restored = readSelectedSourceIds().filter((id) =>
+        const defaults = nextSources.filter(s => s.enabled && s.topic).map(s => s.id);
+        const restored = readSelectedSourceIds(defaults).filter((id) =>
           validIds.has(id),
         );
         setSelectedSourceIds(restored);
@@ -139,11 +146,13 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 
         const savedIds = readArticleQueueIds();
         if (savedIds.length) {
-          const restored = await api.listArticlesByIds(savedIds);
-          persistArticles(restored);
-          if (!restored.length) {
+          const loaded = await api.listArticlesByIds(savedIds, platforms.includes("INSTAGRAM"));
+          const selected = new Set(nextSources.filter(s => restored.includes(s.id)).map(s => s.name));
+          const available = loaded.filter(article => selected.has(article.source.name));
+          persistArticles(available);
+          if (!available.length) {
             setHint(
-              "Saved articles were already used. Select sources and reload articles.",
+              "Reload articles to find stories from your selected sources.",
             );
           }
         }
@@ -200,6 +209,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         ARTICLE_LIMIT,
         excludeIds,
         selectedSourceIds,
+        selectedPlatforms.includes("INSTAGRAM"),
       );
       persistArticles(data.articles);
       setSelectedArticleId(null);
@@ -257,6 +267,12 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       .map((source) => source.id);
     writeSelectedSourceIds(next);
     setSelectedSourceIds(next);
+  }
+
+  function selectVisualSources() {
+    const ids = sources.filter(s => s.topic && s.rssUrl).map(s => s.id);
+    writeSelectedSourceIds(ids);
+    setSelectedSourceIds(ids);
   }
 
   function selectNoSources() {
@@ -340,7 +356,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       async () => {
         const updated = await api.scoreArticle(id);
         persistArticles(
-          articles.map((article) => (article.id === id ? updated : article)),
+          articles.map((article) => (article.id === id ? { ...article, ...updated } : article)),
         );
         setSelectedArticleId(id);
         if (updated.status === "REJECTED") {
@@ -410,19 +426,23 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     return Boolean(result);
   }
 
-  async function savePost(post: Post) {
-    await run(
-      "save",
+  async function savePost(post: Post, instagramFormat?: InstagramFormat, reelAudio?: AudioChoice | null) {
+    const saved = await run(
+      instagramFormat ?? "save",
       async () => {
         const updated = await api.savePost(post.id, {
+          instagramFormat,
+          reelAudio,
           content: post.content,
           imagePrompt: post.imagePrompt ?? undefined,
           imageHeadline: post.imageHeadline ?? undefined,
         });
-        patchPost(updated);
+        patchPost({ ...updated, hasLocalEdits: false });
+        return true;
       },
       { postId: post.id },
     );
+    return Boolean(saved);
   }
 
   async function regenerateImage(postId: string, prompt?: string) {
@@ -432,7 +452,9 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         const local = posts.find((post) => post.id === postId);
         if (local && local.platform !== "TIKTOK") {
           await api.savePost(postId, {
-            imagePrompt: prompt ?? local.imagePrompt ?? undefined,
+            ...(local.platform === "INSTAGRAM"
+              ? { content: local.content }
+              : { imagePrompt: prompt ?? local.imagePrompt ?? undefined }),
             imageHeadline: local.imageHeadline ?? undefined,
           });
         }
@@ -508,15 +530,23 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 
   async function publishApproved() {
     await run("publish", async () => {
-      await api.publishApproved();
+      setHint("");
+      const results = await api.publishApproved();
       await loadPosts();
-      setHint("Approved posts published.");
+      const failed = results.filter(result => !result.ok);
+      if (failed.length) {
+        const platforms = new Set(failed.map(result => posts.find(post => post.id === result.id)?.platform).filter(Boolean));
+        const where = platforms.size ? ` on ${[...platforms].join(", ")}` : "";
+        setError(`Published ${results.length - failed.length} of ${results.length}. Publishing failed${where}. Check the affected drafts for details.`);
+      } else {
+        setHint(results.length ? `Published ${results.length} of ${results.length}.` : "No approved posts to publish.");
+      }
     });
   }
 
   function updateLocalPost(id: string, patch: Partial<Post>) {
     setPosts((prev) =>
-      prev.map((post) => (post.id === id ? { ...post, ...patch } : post)),
+      prev.map((post) => (post.id === id ? { ...post, ...patch, hasLocalEdits: true } : post)),
     );
   }
 
@@ -549,6 +579,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     createSource,
     toggleSelectSource,
     selectAllSources,
+    selectVisualSources,
     selectNoSources,
     deleteSource,
     deleteSources,
