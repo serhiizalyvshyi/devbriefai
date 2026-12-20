@@ -137,6 +137,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <p className="px-1 text-xs text-muted-foreground">Ready</p>
             )}
             <ThemeToggle />
+            <p className="px-1 text-xs text-muted-foreground">
+              <Link href="/terms" className="hover:text-foreground">Terms</Link>
+              {' · '}
+              <Link href="/privacy" className="hover:text-foreground">Privacy</Link>
+            </p>
           </div>
         </aside>
 
