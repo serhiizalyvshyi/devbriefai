@@ -5,8 +5,12 @@ import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { join } from 'path';
 import { AppModule } from './app.module';
+import sharp from 'sharp';
 
 async function bootstrap() {
+  // Render instances are memory- and CPU-constrained; keep image work serial.
+  sharp.concurrency(1);
+  sharp.cache(false);
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   app.enableCors({ origin: true, credentials: true });
   app.useGlobalPipes(

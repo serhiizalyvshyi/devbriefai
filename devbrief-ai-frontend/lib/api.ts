@@ -17,14 +17,23 @@ import type {
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API}${path}`, {
-    ...init,
-    headers: {
-      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
-      ...init?.headers,
-    },
-    cache: 'no-store',
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API}${path}`, {
+      ...init,
+      headers: {
+        ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+        ...init?.headers,
+      },
+      cache: 'no-store',
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (/failed to fetch|networkerror|load failed/i.test(message)) {
+      throw new Error('The API stopped responding. Wait for the server to come back, then try again.');
+    }
+    throw error;
+  }
 
   if (!response.ok) {
     let message = `Request failed: ${response.status}`;

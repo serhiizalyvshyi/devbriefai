@@ -12,8 +12,10 @@ import type { ArtworkBox, InstagramFormat, StillDuo, StillDuoSlide } from './sti
 const directory = join(process.cwd(), 'uploads', 'generated');
 const FPS = 24;
 const SECONDS = 5;
-const encoding = ['-c:v', 'libx264', '-threads', '3', '-preset', 'veryfast', '-crf', '17',
+const encoding = ['-c:v', 'libx264', '-threads', '1', '-preset', 'veryfast', '-crf', '17',
   '-pix_fmt', 'yuv420p', '-r', String(FPS), '-g', String(FPS * 2), '-movflags', '+faststart', '-an'];
+
+const pause = () => new Promise<void>(resolve => setImmediate(resolve));
 
 function localFile(url: string, type: 'jpg' | 'mp4') {
   const path = new URL(url, 'http://localhost').pathname;
@@ -22,10 +24,10 @@ function localFile(url: string, type: 'jpg' | 'mp4') {
   return join(directory, name);
 }
 
-async function encode(args: string[], frames?: Iterable<Buffer>) {
+async function encode(args: string[], frames?: Iterable<Buffer> | AsyncIterable<Buffer>) {
   const child = spawn(process.env.FFMPEG_PATH || 'ffmpeg', ['-hide_banner', '-loglevel', 'error', '-n',
-    '-filter_threads', '2', '-filter_complex_threads', '2', ...args], {
-    windowsHide: true, timeout: 120_000, stdio: ['pipe', 'ignore', 'pipe'],
+    '-filter_threads', '1', '-filter_complex_threads', '1', ...args], {
+    windowsHide: true, timeout: 180_000, stdio: ['pipe', 'ignore', 'pipe'],
   });
   let detail = '';
   child.stderr.on('data', chunk => { detail = (detail + chunk).slice(-800); });
@@ -53,7 +55,7 @@ async function renderClip(slide: StillDuoSlide, output: string) {
     throw new UnprocessableEntityException('Choose New carousel before animating older square slides.');
   }
   // FFmpeg holds the last supplied frame for the rest of the five-second clip.
-  const writeClip = (frames: Iterable<Buffer>, count: number) =>
+  const writeClip = (frames: Iterable<Buffer> | AsyncIterable<Buffer>, count: number) =>
     encode(['-f', 'rawvideo', '-pixel_format', 'rgb24', '-video_size', WIDTH + 'x' + HEIGHT,
       '-framerate', String(FPS), '-i', 'pipe:0', '-vf', 'tpad=stop_mode=clone:stop=' + (FPS * SECONDS - count),
       ...encoding, output], frames);
@@ -74,8 +76,12 @@ async function renderClip(slide: StillDuoSlide, output: string) {
   }
   const frame = motionFrame(rgb.data, motion, box);
   const steps = motion === 'closing' ? 36 : 60;
-  function* frames() {
-    for (let n = 0; n <= steps; n++) yield frame(n / steps);
+  async function* frames() {
+    for (let n = 0; n <= steps; n++) {
+      yield frame(n / steps);
+      // Keep the HTTP server responsive while each 1080x1350 frame is painted.
+      await pause();
+    }
   }
   await writeClip(frames(), steps + 1);
 }
