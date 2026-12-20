@@ -35,13 +35,13 @@ export default function DraftsPage() {
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
 
-  const postIds = useMemo(() => dashboard.posts.map((post) => post.id), [dashboard.posts]);
+  const postIds = useMemo(() => dashboard.posts.filter(post => post.status !== 'PUBLISHING').map(post => post.id), [dashboard.posts]);
 
   useEffect(() => {
     setCheckedIds((prev) => prev.filter((id) => postIds.includes(id)));
   }, [postIds]);
 
-  const allChecked = dashboard.posts.length > 0 && checkedIds.length === dashboard.posts.length;
+  const allChecked = postIds.length > 0 && checkedIds.length === postIds.length;
 
   const checkedApproveIds = useMemo(
     () =>
@@ -68,7 +68,7 @@ export default function DraftsPage() {
   }
 
   function toggleAll() {
-    setCheckedIds(allChecked ? [] : dashboard.posts.map((post) => post.id));
+    setCheckedIds(allChecked ? [] : postIds);
   }
 
   function scrollToPublish() {
@@ -82,7 +82,7 @@ export default function DraftsPage() {
       <PageHeader
         eyebrow="Step 3"
         title="Drafts"
-        description="Edit generated posts, approve what you like, then publish approved ones."
+        description="Publish approved drafts together. TikTok requires a separate review and confirmation on each card."
         actions={
           <>
             <Link href="/articles" className={cn(buttonVariants({ variant: 'secondary' }))}>
@@ -92,12 +92,12 @@ export default function DraftsPage() {
               id="publish-approved"
               className="btn-cta"
               disabled={
-                (Boolean(dashboard.busy) && !dashboard.busyPostId) || dashboard.approvedCount === 0
+                (Boolean(dashboard.busy) && !dashboard.busyPostId) || dashboard.batchCount === 0
               }
               onClick={() => void dashboard.publishApproved()}
             >
               Publish approved
-              {dashboard.approvedCount > 0 ? ` (${dashboard.approvedCount})` : ''}
+              {dashboard.batchCount > 0 ? ` (${dashboard.batchCount})` : ''}
             </Button>
           </>
         }
@@ -297,7 +297,7 @@ export default function DraftsPage() {
                     onApprove={() => {
                       void (async () => {
                         const ok = await dashboard.approvePost(post.id);
-                        if (!ok) return;
+                        if (!ok || post.platform === 'TIKTOK') return;
                         document
                           .getElementById('publish-approved')
                           ?.scrollIntoView({ behavior: 'smooth', block: 'center' });

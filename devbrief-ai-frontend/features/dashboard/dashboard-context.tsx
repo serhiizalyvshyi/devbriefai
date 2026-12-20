@@ -40,6 +40,8 @@ type DashboardContextValue = {
   hint: string;
   error: string;
   approvedCount: number;
+  batchCount: number;
+  updateTikTok: (id: string, patch: Partial<Post>, message?: string) => void;
   setSelectedArticleId: (id: string | null) => void;
   setEditorNotes: (value: string) => void;
   togglePlatform: (platform: PostPlatform) => void;
@@ -374,7 +376,6 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   }
 
   function togglePlatform(platform: PostPlatform) {
-    if (platform === "TIKTOK") return;
     setSelectedPlatforms((prev) => {
       const next = prev.includes(platform)
         ? prev.filter((item) => item !== platform)
@@ -387,7 +388,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   async function generateForArticle(id: string) {
     if (!selectedPlatforms.length) {
       setError(
-        "Select at least one platform: Telegram, Threads, or Instagram.",
+        "Select at least one platform to generate a draft.",
       );
       return false;
     }
@@ -416,9 +417,13 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
           return [...created, ...withoutDupes];
         });
         await loadPosts();
-        setHint(
-          `Drafts generated for ${platforms.join(", ")}. Open Drafts to edit, approve, and publish.`,
-        );
+        const failed = created.find(post => platforms.includes(post.platform as PostPlatform) && post.status === "FAILED");
+        if (failed) {
+          setHint("");
+          setError(failed.error || "Some drafts need attention.");
+        } else {
+          setHint(`Drafts generated for ${platforms.join(", ")}. Open Drafts to edit, approve, and publish.`);
+        }
         return true;
       },
       { articleId: id },
@@ -466,6 +471,8 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   }
 
   async function approvePost(id: string) {
+    const draft = posts.find(post => post.id === id);
+    if (draft?.platform === "TIKTOK" && draft.hasLocalEdits && !await savePost(draft)) return false;
     const result = await run(
       "approve",
       async () => {
@@ -481,6 +488,9 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   async function approvePosts(ids: string[]) {
     const unique = Array.from(new Set(ids.filter(Boolean)));
     if (!unique.length) return false;
+    for (const draft of posts) {
+      if (unique.includes(draft.id) && draft.platform === "TIKTOK" && draft.hasLocalEdits && !await savePost(draft)) return false;
+    }
     const result = await run("approve", async () => {
       for (const id of unique) {
         const updated = await api.approvePost(id);
@@ -571,6 +581,11 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     hint,
     error,
     approvedCount,
+    batchCount: posts.filter(post => post.status === "APPROVED" && post.platform !== "TIKTOK").length,
+    updateTikTok(id, patch, message) {
+      setPosts(prev => prev.map(post => post.id === id ? { ...post, ...patch } : post));
+      if (message) { setHint(message); setError(""); }
+    },
     setSelectedArticleId,
     setEditorNotes,
     togglePlatform,

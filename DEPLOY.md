@@ -88,6 +88,27 @@ No trailing slash.
 2. Generate one draft manually → image URL under `https://YOUR-SERVICE.onrender.com/uploads/...` opens in the browser.
 3. Only then publish to Instagram/Threads.
 
+## 6. TikTok Login Kit and manual photo posting
+
+Deploy both apps together. The Render start command applies the Prisma migrations. Use a database role with access to the private `TikTokConnection` table. Browser clients must never have direct table access.
+
+| TikTok portal field | Current deployment |
+| --- | --- |
+| Website | https://devbriefai-gamma.vercel.app/ |
+| Terms | https://devbriefai-gamma.vercel.app/terms |
+| Privacy | https://devbriefai-gamma.vercel.app/privacy |
+| API origin | https://devbriefai.onrender.com |
+| Login Kit for Web callback | https://devbriefai.onrender.com/tiktok/callback |
+
+1. In the [TikTok Sandbox](https://developers.tiktok.com/docs/en/add-a-sandbox), add the operator as a target user. Enable Login Kit for Web and Content Posting API with Direct Post. Request only `user.info.basic` and `video.publish`. The [web flow](https://developers.tiktok.com/doc/login-kit-web/) uses a short-lived state cookie. The [PKCE verifier](https://developers.tiktok.com/docs/en/oauth-get-a-user-access-token) is required for mobile and desktop clients.
+2. Set `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` and `TIKTOK_REDIRECT_URI` on Render. Copy the **exact registered redirect URI**, including any trailing slash, into the environment. Confirm it reaches this backend's callback. Start login on the same API host as the callback. Keep `TIKTOK_PRIVACY_LEVEL=SELF_ONLY` and all three `AUTO_*` flags false. Keep the target account private. The operator must manually choose **Only me** before sending. After a successful audit, `CREATOR_OPTIONS` enables other visibility choices offered by TikTok.
+3. Set `PUBLIC_API_URL=https://devbriefai.onrender.com` on Render and `NEXT_PUBLIC_API_URL=https://devbriefai.onrender.com` on Vercel. The default frontend origin is https://devbriefai-gamma.vercel.app. Override `TIKTOK_SITE_URL` on the backend only for a different frontend origin. For local login use a registered HTTPS backend host and the matching frontend origin. Never put a secret or a TikTok token in Vercel frontend variables.
+4. Confirm the **website URL prefix** https://devbriefai-gamma.vercel.app/ is verified for this TikTok app. The verification file alone does not establish ownership. The website serves generated JPEGs under `/tiktok-media/` from Render without redirecting. Check that a slide opens while signed out. [PULL_FROM_URL](https://developers.tiktok.com/doc/content-posting-api-media-transfer-guide/) requires public HTTPS with no auth gate or redirect. Keep the files available throughout processing. Older PNG drafts need a new carousel.
+5. In **Settings**, choose **Connect TikTok**, authorize both scopes, and verify the account name and open ID. Use the same browser for the review. A first-party HttpOnly cookie identifies the connection. The backend stores encrypted, rotating tokens in PostgreSQL. Reconnect after changing the app secret or clearing cookies. **Disconnect TikTok** removes local credentials and requests revocation.
+6. In **Articles**, explicitly select TikTok and generate one draft. Review all five photos, edit the caption, save, and approve. Use **Review & post to TikTok** on the approved card. Select visibility, configure comments and disclosures, confirm, and choose **Post to TikTok**. The general Publish approved button and scheduler exclude TikTok. Keep Drafts open for status checks. A publish ID indicates acceptance for processing. Only `PUBLISH_COMPLETE` marks the post published. Reopen Drafts to resume status checks.
+
+Read the [Direct Post guidelines](https://developers.tiktok.com/doc/content-sharing-guidelines/) before submission. TikTok requires a broad creator use case for its audit and excludes private upload utilities restricted to the developer or their team. Sandbox testing does not establish audit eligibility.
+
 ## Local note after schema change
 
 Local `.env` needs `DIRECT_URL` (same value as `DATABASE_URL` for docker Postgres).

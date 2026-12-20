@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { Images, Clapperboard, GalleryHorizontalEnd, Loader2, Eye, Music2 } from 'lucide-react';
 import { PostPreview } from './post-preview';
+import { TikTokDirectPost } from './tiktok-direct-post';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -125,6 +126,8 @@ export function DraftCard({
   const rejectBusy = busyAction === 'reject';
   const deleteBusy = busyAction === 'delete-posts';
   const isApproved = post.status === 'APPROVED';
+  const sending = post.platform === 'TIKTOK' && post.status === 'PUBLISHING';
+  const locked = post.platform === 'TIKTOK' && (isApproved || sending);
   const stillSlides = stillDuoSlides(post);
   const carousel = post.carouselJson && 'kind' in post.carouselJson ? post.carouselJson : null;
   const format = carousel?.format ?? 'photos';
@@ -149,6 +152,7 @@ export function DraftCard({
               type="checkbox"
               className="size-4 shrink-0 accent-[hsl(var(--accent))]"
               checked={checked}
+              disabled={sending}
               onChange={onToggleCheck}
               aria-label={`Select ${post.platform} draft`}
             />
@@ -166,7 +170,7 @@ export function DraftCard({
         </CardHeader>
         <CardContent className="space-y-4">
           <Textarea
-            disabled={rendering}
+            disabled={rendering || locked}
             className="min-h-40"
             value={post.content}
             onChange={(event) => onChange({ content: event.target.value })}
@@ -327,12 +331,13 @@ export function DraftCard({
           )}
 
           {post.error && <p className="text-sm text-destructive">{post.error}</p>}
+          {locked && <TikTokDirectPost post={post} />}
         </CardContent>
-        <CardFooter className="flex flex-nowrap gap-2 overflow-x-auto">
+        {!sending && <CardFooter className="flex flex-nowrap gap-2 overflow-x-auto">
           <StableBusyButton
             variant="secondary"
             busy={saveBusy}
-            disabled={saveBusy || rendering}
+            disabled={saveBusy || rendering || locked}
             onClick={() => void onSave()}
           >
             Save edits
@@ -343,7 +348,7 @@ export function DraftCard({
             <StableBusyButton
               variant="secondary"
               busy={imageBusy}
-              disabled={imageBusy || rendering}
+              disabled={imageBusy || rendering || locked}
               onClick={onNewImage}
             >
               {post.platform === 'TIKTOK' || post.platform === 'INSTAGRAM' ? 'New carousel' : 'New image'}
@@ -376,7 +381,7 @@ export function DraftCard({
           >
             Delete
           </StableBusyButton>
-        </CardFooter>
+        </CardFooter>}
       </Card>
 
       {previewOpen && <PostPreview post={post} onClose={() => setPreviewOpen(false)} onSave={onSave}

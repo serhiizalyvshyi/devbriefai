@@ -5,6 +5,7 @@
     "dev": "nest start --watch",
     "build": "nest build",
     "test:instagram": "node -r ts-node/register --test test/instagram-frames.test.cjs test/publishing.test.cjs",
+    "test:tiktok": "node -r ts-node/register --test test/tiktok.test.cjs",
     "start": "node dist/main.js",
     "postinstall": "prisma generate",
     "start:prod": "prisma migrate deploy && node dist/main.js"

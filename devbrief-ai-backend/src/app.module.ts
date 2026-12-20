@@ -8,7 +8,6 @@ import { PostsModule } from './posts/posts.module';
 import { PublishersModule } from './publishers/publishers.module';
 import { SchedulerModule } from './scheduler/scheduler.module';
 import { HealthController } from './health/health.controller';
-import { TikTokController } from './tiktok/tiktok.controller';
 
 @Module({
   imports: [
@@ -21,6 +20,6 @@ import { TikTokController } from './tiktok/tiktok.controller';
     PublishersModule,
     SchedulerModule,
   ],
-  controllers: [HealthController, TikTokController],
+  controllers: [HealthController],
 })
 export class AppModule {}

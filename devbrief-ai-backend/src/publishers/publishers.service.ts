@@ -1,12 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { normalizeAsciiDashes } from '../common/ascii-dashes';
 import { PrismaService } from '../config/prisma.service';
-import { carouselImageUrls, parseTikTokCarousel } from '../ai/tiktok-carousel';
 import { parseStillDuo, stillDuoImageUrls } from '../ai/still-duo';
 import { TelegramPublisher } from './telegram/telegram.publisher';
 import { ThreadsPublisher } from './threads/threads.publisher';
 import { InstagramPublisher } from './instagram/instagram.publisher';
-import { TikTokPublisher } from './tiktok/tiktok.publisher';
 import type { Publisher, PublishOptions } from './publisher.interface';
 
 @Injectable()
@@ -16,12 +14,11 @@ export class PublishersService {
     private telegram: TelegramPublisher,
     private threads: ThreadsPublisher,
     private instagram: InstagramPublisher,
-    private tiktok: TikTokPublisher,
   ) {}
 
   async publishApproved() {
     const posts = await this.prisma.post.findMany({
-      where: { status: 'APPROVED' },
+      where: { status: 'APPROVED', platform: { not: 'TIKTOK' } },
       include: { article: true },
       take: 20,
     });
@@ -44,11 +41,7 @@ export class PublishersService {
         }
 
         const options: PublishOptions = {};
-        if (post.platform === 'TIKTOK') {
-          options.imageUrls = carouselImageUrls(parseTikTokCarousel(carouselJson)).map((url) =>
-            this.toPublicUploadUrl(url),
-          );
-        } else if (post.platform === 'INSTAGRAM') {
+        if (post.platform === 'INSTAGRAM') {
           const duo = parseStillDuo(carouselJson);
           if (duo?.format === 'reel') {
             if (!duo.reelUrl) throw new Error('Render the Reel before publishing.');
@@ -98,8 +91,8 @@ export class PublishersService {
   private resolvePublisher(platform: string): Publisher {
     if (platform === 'TELEGRAM') return this.telegram;
     if (platform === 'THREADS') return this.threads;
-    if (platform === 'TIKTOK') return this.tiktok;
-    return this.instagram;
+    if (platform === 'INSTAGRAM') return this.instagram;
+    throw new Error('This platform requires manual review.');
   }
 
   /** Rewrite localhost /uploads URLs to PUBLIC_API_URL when available. */

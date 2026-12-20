@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
+import { TikTokAccount } from '@/components/dashboard/tiktok-account';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -88,10 +89,11 @@ export default function SettingsPage() {
     <div>
       <PageHeader
         eyebrow="Settings"
-        title="AI providers"
+        title="Accounts & AI providers"
         description="Default stack is OpenAI text + Flux images. Change selection, then Save and confirm."
       />
 
+      <TikTokAccount />
       <div className="mb-6 space-y-3">
         {hint && (
           <Alert>

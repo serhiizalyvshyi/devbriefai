@@ -17,7 +17,7 @@ export function publicAddress(address: string) {
 }
 
 // Resolve inside the socket lookup so a second DNS answer cannot bypass the check.
-async function publicLookup(host: string) {
+export async function publicLookup(host: string) {
   const addresses = await lookup(host, { all: true });
   const match = addresses.find(({ address }) => publicAddress(address));
   if (!match) throw new Error('No public address');

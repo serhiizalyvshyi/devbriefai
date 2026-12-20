@@ -105,6 +105,6 @@ export async function renderTikTokSlide(
 
   return sharp(base)
     .composite([{ input: overlay, top: 0, left: 0 }])
-    .png()
+    .jpeg({ quality: 90, mozjpeg: true })
     .toBuffer();
 }

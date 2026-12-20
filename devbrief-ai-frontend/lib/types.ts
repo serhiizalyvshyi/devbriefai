@@ -67,6 +67,7 @@ export type StillDuo = {
 
 export type Post = {
   hasLocalEdits?: boolean;
+  externalId?: string | null;
   id: string;
   platform: string;
   content: string;

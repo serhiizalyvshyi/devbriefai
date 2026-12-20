@@ -108,7 +108,7 @@ export class AiService {
     const rows = await this.prisma.article.findMany({
       where: {
         ...(excludeArticleId ? { id: { not: excludeArticleId } } : {}),
-        posts: { some: { status: { in: ['APPROVED', 'PUBLISHED'] } } },
+        posts: { some: { status: { in: ['APPROVED', 'PUBLISHING', 'PUBLISHED'] } } },
       },
       select: { id: true, title: true, summary: true },
       orderBy: { fetchedAt: 'desc' },
@@ -316,7 +316,7 @@ export class AiService {
       where: { articleId, platform: { in: platforms } },
       select: { platform: true, status: true, carouselJson: true },
     });
-    const publishedSet = new Set(existing.filter(post => post.status === 'PUBLISHED').map(post => post.platform));
+    const publishedSet = new Set(existing.filter(post => post.status === 'PUBLISHED' || post.status === 'PUBLISHING').map(post => post.platform));
     const platformsToWrite = platforms.filter((platform) => !publishedSet.has(platform));
     if (!platformsToWrite.length) {
       throw new HttpException(
@@ -431,8 +431,11 @@ export class AiService {
     if (tiktokPost) {
       try {
         await this.generateTikTokCarousel(tiktokPost.id);
-      } catch (error) {
-        console.error('TikTok carousel generation failed', error instanceof Error ? error.message : error);
+      } catch {
+        await this.prisma.post.updateMany({
+          where: { id: tiktokPost.id, status: 'DRAFT' },
+          data: { status: 'FAILED', error: 'Unable to generate all five TikTok slides. Check the image provider and use New carousel to retry.' },
+        });
       }
     }
 
@@ -561,6 +564,9 @@ export class AiService {
     }
 
     const existing = parseTikTokCarousel(post.carouselJson);
+    if (!['DRAFT', 'FAILED'].includes(post.status)) {
+      throw new HttpException('Unapprove the TikTok post before changing its slides.', 409);
+    }
     const slides = existing?.slides?.length
       ? existing.slides.slice(0, TIKTOK_SLIDE_COUNT)
       : this.normalizeTikTokSlides(undefined, 'Dev news').slides;
@@ -599,17 +605,18 @@ export class AiService {
       }
 
       const composited = await renderTikTokSlide(background, slide.headline, slide.subtext);
-      const imageUrl = await this.saveGeneratedBuffer(composited, `${postId}-slide-${i + 1}`);
+      const imageUrl = await this.saveGeneratedBuffer(composited, `${postId}-slide-${i + 1}`, 'jpg');
       rendered.push({ ...slide, imagePrompt: prompt, imageUrl });
     }
 
     const carousel: TikTokCarousel = { slides: rendered };
     await this.prisma.post.update({
-      where: { id: postId },
+      where: { id: postId, status: { in: ['DRAFT', 'FAILED'] } },
       data: {
         carouselJson: carousel as object,
         imageUrl: rendered[0]?.imageUrl || null,
         imagePrompt: 'TikTok 5-slide carousel (text overlay)',
+        status: 'DRAFT', error: null,
       },
     });
 
@@ -619,10 +626,10 @@ export class AiService {
     });
   }
 
-  private async saveGeneratedBuffer(buffer: Buffer, key: string) {
+  private async saveGeneratedBuffer(buffer: Buffer, key: string, extension = 'png') {
     const dir = join(process.cwd(), 'uploads', 'generated');
     await mkdir(dir, { recursive: true });
-    const filename = `${key}-${Date.now()}.png`;
+    const filename = `${key}-${Date.now()}.${extension}`;
     await writeFile(join(dir, filename), buffer);
     return `${this.publicBaseUrl()}/uploads/generated/${filename}`;
   }

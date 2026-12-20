@@ -16,21 +16,21 @@ export class PostsService {
     });
   }
   async remove(id: string) {
-    await this.prisma.post.delete({ where: { id } });
+    await this.prisma.post.delete({ where: { id, status: { not: 'PUBLISHING' } } });
     return { ok: true };
   }
 
   async removeMany(ids: string[]) {
     const unique = Array.from(new Set(ids.filter(Boolean)));
     if (!unique.length) return { ok: true, deleted: 0 };
-    const result = await this.prisma.post.deleteMany({ where: { id: { in: unique } } });
+    const result = await this.prisma.post.deleteMany({ where: { id: { in: unique }, status: { not: 'PUBLISHING' } } });
     return { ok: true, deleted: result.count };
   }
   approve(id: string) {
-    return this.prisma.post.update({ where: { id }, data: { status: 'APPROVED', error: null } });
+    return this.prisma.post.update({ where: { id, status: { in: ['DRAFT', 'FAILED'] } }, data: { status: 'APPROVED', error: null, externalId: null } });
   }
   reject(id: string) {
-    return this.prisma.post.update({ where: { id }, data: { status: 'DRAFT' } });
+    return this.prisma.post.update({ where: { id, status: 'APPROVED' }, data: { status: 'DRAFT' } });
   }
   async update(id: string, data: {
     content?: string; imagePrompt?: string; imageHeadline?: string;
@@ -41,6 +41,9 @@ export class PostsService {
       include: { article: { select: { title: true, summary: true, source: { select: { name: true } } } } },
     });
     if (!existing) throw new Error('Post not found');
+    if (existing.platform === 'TIKTOK' && !['DRAFT', 'FAILED'].includes(existing.status)) {
+      throw new ConflictException('Unapprove the TikTok post before editing it.');
+    }
     if (data.instagramFormat !== undefined && (existing.platform !== 'INSTAGRAM' ||
         !['photos', 'videos', 'reel'].includes(data.instagramFormat))) {
       throw new BadRequestException('Invalid Instagram format.');

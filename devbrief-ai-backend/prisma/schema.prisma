@@ -19,6 +19,7 @@ enum ArticleStatus {
 enum PostStatus {
   DRAFT
   APPROVED
+  PUBLISHING
   SCHEDULED
   PUBLISHED
   FAILED
@@ -87,6 +88,19 @@ model Post {
 
   @@unique([articleId, platform])
   @@index([status, scheduledAt])
+}
+
+model TikTokConnection {
+  openId           String   @id
+  displayName      String
+  sessionHash      String?  @unique
+  ticketHash       String?  @unique
+  ticketExpiresAt  DateTime?
+  accessToken      String
+  refreshToken     String
+  expiresAt        DateTime
+  refreshExpiresAt DateTime
+  updatedAt        DateTime @updatedAt
 }
 
 model RunLog {
