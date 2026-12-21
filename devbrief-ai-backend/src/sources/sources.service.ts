@@ -1,7 +1,7 @@
 import { ConflictException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../config/prisma.service';
-import { DEFAULT_SOURCES, VISUAL_TOPICS } from './default-sources';
+import { DEFAULT_SOURCES, LONG_FORM_SOURCES, VISUAL_TOPICS } from './default-sources';
 import { CreateSourceDto } from './dto/create-source.dto';
 import { UpdateSourceDto } from './dto/update-source.dto';
 
@@ -44,7 +44,10 @@ export class SourcesService implements OnModuleInit {
 
   async list() {
     const sources = await this.prisma.source.findMany({ orderBy: [{ priority: 'desc' }, { name: 'asc' }] });
-    return sources.map(source => ({ ...source, topic: VISUAL_TOPICS.get(source.name) ?? null }))
+    return sources.map(source => ({
+      ...source, topic: VISUAL_TOPICS.get(source.name) ?? null,
+      focus: LONG_FORM_SOURCES.find(feed => feed.name === source.name)?.focus ?? null,
+    }))
       .sort((a, b) => Number(Boolean(b.topic)) - Number(Boolean(a.topic)));
   }
 

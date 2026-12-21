@@ -46,7 +46,7 @@ type DashboardContextValue = {
   setEditorNotes: (value: string) => void;
   togglePlatform: (platform: PostPlatform) => void;
   clearMessages: () => void;
-  reloadArticles: () => Promise<void>;
+  reloadArticles: (longOnly?: boolean) => Promise<void>;
   createSource: (input: {
     name: string;
     url: string;
@@ -139,8 +139,10 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
             .filter((source) => source.rssUrl)
             .map((source) => source.id),
         );
-        const defaults = nextSources.filter(s => s.enabled && s.topic).map(s => s.id);
-        const restored = readSelectedSourceIds(defaults).filter((id) =>
+        const visual = nextSources.filter(s => s.enabled && s.topic && s.rssUrl);
+        const defaults = visual.map(s => s.id);
+        const previous = visual.filter(s => !s.focus).map(s => s.id);
+        const restored = readSelectedSourceIds(defaults, previous).filter((id) =>
           validIds.has(id),
         );
         setSelectedSourceIds(restored);
@@ -200,7 +202,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  async function reloadArticles() {
+  async function reloadArticles(longOnly = false) {
     await run("reload-articles", async () => {
       if (!selectedSourceIds.length) {
         setHint("Select at least one source on the Sources page, then reload.");
@@ -212,6 +214,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         excludeIds,
         selectedSourceIds,
         selectedPlatforms.includes("INSTAGRAM"),
+        longOnly,
       );
       persistArticles(data.articles);
       setSelectedArticleId(null);

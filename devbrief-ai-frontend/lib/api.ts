@@ -80,10 +80,10 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ sourceIds }),
     }),
-  reloadArticles: (limit = 5, excludeIds: string[] = [], sourceIds: string[] = [], visual = false) =>
+  reloadArticles: (limit = 5, excludeIds: string[] = [], sourceIds: string[] = [], visual = false, longOnly = false) =>
     request<ReloadResponse>(`/news/reload?limit=${limit}`, {
       method: 'POST',
-      body: JSON.stringify({ excludeIds, sourceIds, visual }),
+      body: JSON.stringify({ excludeIds, sourceIds, visual, longOnly }),
     }),
   listPosts: () => request<Post[]>('/posts'),
   deletePost: (id: string) => request<{ ok: boolean }>(`/posts/${id}`, { method: 'DELETE' }),

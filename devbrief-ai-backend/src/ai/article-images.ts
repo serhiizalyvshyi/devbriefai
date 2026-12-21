@@ -5,6 +5,7 @@ import { DomUtils, parseDocument } from 'htmlparser2';
 import ipaddr from 'ipaddr.js';
 import sharp from 'sharp';
 import { detectBrands } from './cover-brands';
+import { MAX_ARTICLE_SLIDES, MAX_IMAGE_CANDIDATES } from './instagram-limits';
 
 type Candidate = { url: string; description: string; context?: string; articleBrands?: string[] };
 export type ArticleImage = Candidate & { png: Buffer };
@@ -55,7 +56,8 @@ async function download(raw: string, image: boolean, deadline: AbortSignal) {
     });
     if (response.status === 200) {
       const mime = String(response.headers['content-type']).split(';')[0].toLowerCase();
-      if (image ? !/^image\/(png|jpeg|webp|gif|avif)$/.test(mime) : mime !== 'text/html') {
+      // Some figure CDNs serve binary data. prepareArticleImage verifies the signature and decoded type.
+      if (image ? !/^(?:image\/(png|jpeg|webp|gif|avif)|application\/octet-stream)$/.test(mime) : mime !== 'text/html') {
         throw new Error('Unexpected media type');
       }
       return { data: response.data, url: url.href };
@@ -78,7 +80,10 @@ function bestSrcset(value = '') {
 
 export function extractCandidates(html: string, base: string): Candidate[] {
   const doc = parseDocument(html);
-  const root = DomUtils.findOne(el => el.name === 'article', doc) ??
+  // Some blogs use <article> for sidebar cards and a separate div for the story itself.
+  const root = DomUtils.findOne(el => ['div', 'section'].includes(el.name) &&
+      /(?:^|\s)(?:blog-content|post-content|entry-content)(?:\s|$)/.test(el.attribs.class || ''), doc) ??
+    DomUtils.findOne(el => el.name === 'article', doc) ??
     DomUtils.findOne(el => el.name === 'main', doc) ?? doc;
   const candidates = new Map<string, Candidate>();
   function add(raw: string | undefined, description: string, context: string) {
@@ -101,13 +106,14 @@ export function extractCandidates(html: string, base: string): Candidate[] {
   for (const img of DomUtils.findAll(el => ['img', 'h1', 'h2', 'h3', 'p', 'li', 'figcaption'].includes(el.name), root)) {
     const isImage = img.name === 'img';
     const a = img.attribs;
-    if (isImage && (candidates.size >= 8 || +a.width < 250 || +a.height < 140 || a['aria-hidden'] === 'true')) continue;
+    if (isImage && (candidates.size >= MAX_IMAGE_CANDIDATES || +a.width < 250 || +a.height < 140 || a['aria-hidden'] === 'true')) continue;
     let caption = '';
     let skip = false;
     for (let el = img; el; ) {
-      const classes = (el.attribs.class || '').replace(/\bhas-post-thumbnail\b/g, '');
+      const classes = (el.attribs.class || '').replace(/\b(?:has-post-thumbnail|object-cover)\b/g, '')
+        .split(/\s+/).filter(name => !name.includes('[')).join(' ');
       if (['nav', 'aside', 'footer', 'noscript'].includes(el.name) || (isImage && el.name === 'header') ||
-          /(?:^|[\W_])(banner|hero|featured-image|more-posts|sidebar|read-next|promo|byline|post-card|post-list|recirculation)(?:$|[\W_])/i.test(classes) ||
+          /(?:^|[\W_])(banner|hero|featured-image|more-posts|sidebar|read-next|promo|byline|post-card|post-list|recirculation|preferred-source-badge|rounded-full)(?:$|[\W_])/i.test(classes) ||
           (el.name === 'a' && el.attribs.href && DomUtils.textContent(el).trim().length > 20) ||
           (el !== root && DECORATION.test([classes, el.attribs.id].join(' ')))) {
         skip = true;
@@ -129,13 +135,14 @@ export function extractCandidates(html: string, base: string): Candidate[] {
       }
       continue;
     }
-    if (DECORATION.test(a.alt || '') || /\bmascot\b/i.test(a.alt || '')) continue;
+    if (DECORATION.test(a.alt || '') ||
+        /\b(?:mascot|quote card|text card reading|quote from|portrait of)\b/i.test(a.alt || '')) continue;
     const picture = img.parent?.type === 'tag' && img.parent.name === 'picture' ? img.parent : null;
     const source = picture && DomUtils.findOne(el => el.name === 'source', picture);
     const src = bestSrcset(a['data-srcset'] || a.srcset || source?.attribs.srcset) ||
       a['data-src'] || a['data-original'] || a.src;
     if (/(?:^|[\W_])(?:hero|section|banner|rocket-android)(?:$|[\W_])/i.test(src || '')) continue;
-    add(src, [a.alt, a.title, caption].filter(Boolean).join(' '), context);
+    add(src, [...new Set([a.alt, a.title, caption].filter(Boolean))].join(' '), context);
   }
   const articleBrands = detectBrands(passages.join('\n'), ...[...candidates.values()].map(item => item.description));
   return [...candidates.values()].map(candidate => ({ ...candidate, articleBrands }));
@@ -157,7 +164,7 @@ async function fetchArticleImages(articleUrl: string): Promise<ArticleImage[]> {
   const page = await download(articleUrl, false, deadline);
   const candidates = extractCandidates(page.data.toString('utf8'), page.url);
   const images: ArticleImage[] = [];
-  for (let i = 0; i < candidates.length && !deadline.aborted && images.length < 5; i += 3) {
+  for (let i = 0; i < candidates.length && !deadline.aborted && images.length < MAX_ARTICLE_SLIDES; i += 3) {
     const batch = await Promise.allSettled(candidates.slice(i, i + 3).map(async candidate => {
       const { data } = await download(candidate.url, true, deadline);
       const png = await prepareArticleImage(data);
@@ -169,7 +176,7 @@ async function fetchArticleImages(articleUrl: string): Promise<ArticleImage[]> {
       if (!images.some(other => other.png.equals(image.png))) images.push(image);
     }
   }
-  return images.slice(0, 5);
+  return images.slice(0, MAX_ARTICLE_SLIDES);
 }
 
 // Reuse the exact images checked in the queue during generation. Limit both memory and age.

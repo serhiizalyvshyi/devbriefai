@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { ThemeToggle } from '@/components/theme/theme-toggle';
+import { APP_ICON } from '@/lib/brand';
 
 type LegalPageProps = {
   title: string;
@@ -13,7 +14,9 @@ export function LegalPage({ title, updated, children }: LegalPageProps) {
     <div className="min-h-screen bg-background">
       <header className="border-b border-border bg-card/40">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-4">
-          <Link href="/articles" className="text-base font-bold tracking-tight">
+          <Link href="/articles" className="flex items-center gap-3 text-base font-bold tracking-tight">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={APP_ICON} alt="" width={48} height={48} className="shrink-0 rounded-lg" />
             DevBrief AI
           </Link>
           <ThemeToggle />

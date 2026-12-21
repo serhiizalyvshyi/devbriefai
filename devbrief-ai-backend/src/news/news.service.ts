@@ -3,17 +3,32 @@ import axios from 'axios';
 import { XMLParser } from 'fast-xml-parser';
 import { DomUtils, parseDocument } from 'htmlparser2';
 import { loadArticleImages, MIN_ARTICLE_IMAGES } from '../ai/article-images';
+import { LONG_CAROUSEL_IMAGES } from '../ai/instagram-limits';
 import { PrismaService } from '../config/prisma.service';
 
-async function visualStories<T extends { url: string }>(stories: T[], limit: number) {
-  const selected = [];
-  for (let i = 0; i < stories.length && selected.length < limit; i += 3) {
+type Story = { url: string; publishedAt?: Date | null };
+
+function ageBand(article: Story, now: number) {
+  if (!article.publishedAt) return 3;
+  const days = (now - article.publishedAt.getTime()) / 86400000;
+  return days <= 7 ? 0 : days <= 30 ? 1 : 2;
+}
+
+async function visualStories<T extends Story>(stories: T[], limit: number, longOnly = false, rank = true) {
+  const selected: (T & { imageCount: number })[] = [];
+  const now = Date.now();
+  const minimum = longOnly ? LONG_CAROUSEL_IMAGES : MIN_ARTICLE_IMAGES;
+  for (let i = 0; i < stories.length; i += 3) {
     const batch = await Promise.all(stories.slice(i, i + 3).map(async article => {
       const images = await loadArticleImages(article.url).catch(() => []);
       return { ...article, imageCount: images.length };
     }));
-    selected.push(...batch.filter(article => article.imageCount >= MIN_ARTICLE_IMAGES));
+    selected.push(...batch.filter(article => article.imageCount >= minimum));
+    if (selected.filter(article => article.imageCount >= LONG_CAROUSEL_IMAGES).length >= limit) break;
+    if (selected.length >= limit && Date.now() - now >= 15000) break;
   }
+  if (rank) selected.sort((a, b) => ageBand(a, now) - ageBand(b, now) ||
+    Number(b.imageCount >= LONG_CAROUSEL_IMAGES) - Number(a.imageCount >= LONG_CAROUSEL_IMAGES));
   return selected.slice(0, limit);
 }
 
@@ -127,10 +142,10 @@ export class NewsService {
     });
     const order = new Map(ids.map((id, index) => [id, index]));
     articles.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
-    return visual ? visualStories(articles.slice(0, 5), 5) : articles;
+    return visual ? visualStories(articles.slice(0, 5), 5, false, false) : articles;
   }
 
-  async listAvailable(limit = 5, excludeIds: string[] = [], sourceIds: string[] = [], visual = false) {
+  async listAvailable(limit = 5, excludeIds: string[] = [], sourceIds: string[] = [], visual = false, longOnly = false) {
     const baseWhere = {
       posts: { none: {} },
       status: { not: 'REJECTED' as const },
@@ -143,20 +158,23 @@ export class NewsService {
         ...baseWhere,
         ...(excludeIds.length ? { id: { notIn: excludeIds } } : {}),
       },
-      take: visual ? 60 : limit,
-      orderBy: [{ publishedAt: 'desc' }, { fetchedAt: 'desc' }],
+      take: visual ? 120 : limit,
+      orderBy: [{ publishedAt: { sort: 'desc', nulls: 'last' } }, { fetchedAt: 'desc' }],
       include: { source: true },
     });
 
     if (visual) {
       // Give each feed a turn before checking more stories from a high-volume feed.
       const seen = new Map<string, number>();
-      const pool = articles.map(article => {
+      const now = Date.now();
+      const pool = articles.filter(article =>
+        !/\b(?:sponsored post|partner content|deals of the day|weekly roundup|monthly newsletter)\b/i.test(article.title)
+      ).map(article => {
         const round = seen.get(article.sourceId) ?? 0;
         seen.set(article.sourceId, round + 1);
         return { article, round };
-      }).sort((a, b) => a.round - b.round).slice(0, 18);
-      return visualStories(pool.map(item => item.article), limit);
+      }).sort((a, b) => ageBand(a.article, now) - ageBand(b.article, now) || a.round - b.round).slice(0, 24);
+      return visualStories(pool.map(item => item.article), limit, longOnly);
     }
     if (!articles.length && excludeIds.length) {
       articles = await this.prisma.article.findMany({
@@ -170,7 +188,7 @@ export class NewsService {
     return articles;
   }
 
-  async reloadQueue(limit = 5, excludeIds: string[] = [], sourceIds: string[] = [], visual = false) {
+  async reloadQueue(limit = 5, excludeIds: string[] = [], sourceIds: string[] = [], visual = false, longOnly = false) {
     if (!sourceIds.length) {
       return { articles: [], count: 0, message: 'Select at least one source' };
     }
@@ -178,9 +196,11 @@ export class NewsService {
     if (ingestResult.message) {
       return { articles: [], count: 0, message: ingestResult.message };
     }
-    const articles = await this.listAvailable(limit, excludeIds, sourceIds, visual);
+    const articles = await this.listAvailable(limit, excludeIds, sourceIds, visual, longOnly);
     if (visual && !articles.length) {
-      return { articles, count: 0, message: 'No new stories with two usable images found. Try more sources or reload later.' };
+      return { articles, count: 0, message: longOnly
+        ? 'No new stories with 6+ images. Try more visual feeds or turn off the 6+ filter.'
+        : 'No new stories with two usable images found. Try more sources or reload later.' };
     }
     return { articles, count: articles.length };
   }

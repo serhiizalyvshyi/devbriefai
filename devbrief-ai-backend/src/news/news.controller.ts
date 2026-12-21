@@ -23,13 +23,14 @@ export class NewsController {
   @Post('reload')
   reload(
     @Query('limit') limit?: string,
-    @Body() body?: { excludeIds?: string[]; sourceIds?: string[]; visual?: boolean },
+    @Body() body?: { excludeIds?: string[]; sourceIds?: string[]; visual?: boolean; longOnly?: boolean },
   ) {
     return this.news.reloadQueue(
       Number(limit || 5),
       body?.excludeIds ?? [],
       body?.sourceIds ?? [],
       body?.visual === true,
+      body?.longOnly === true,
     );
   }
 

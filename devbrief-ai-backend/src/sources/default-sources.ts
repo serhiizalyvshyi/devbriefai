@@ -5,8 +5,41 @@ export type DefaultSource = {
   priority: number;
 };
 
+// Feeds with hands-on reporting or original research and at least one long visual story in the audit.
+export const LONG_FORM_SOURCES: (DefaultSource & { topic: string; focus: string })[] = [
+  { name: 'Ahead of AI', url: 'https://magazine.sebastianraschka.com', rssUrl: 'https://magazine.sebastianraschka.com/feed',
+    priority: 96, topic: 'AI', focus: 'Model architectures, open weights and hardware benchmarks' },
+  { name: 'Interconnects', url: 'https://www.interconnects.ai', rssUrl: 'https://www.interconnects.ai/feed',
+    priority: 92, topic: 'AI', focus: 'First reports on open models, training and research labs' },
+  { name: 'Latent Space', url: 'https://www.latent.space', rssUrl: 'https://www.latent.space/feed',
+    priority: 90, topic: 'AI', focus: 'Product launches, interviews with AI builders and research teams' },
+  { name: 'AI Tidbits', url: 'https://www.aitidbits.ai', rssUrl: 'https://www.aitidbits.ai/feed',
+    priority: 93, topic: 'AI', focus: 'Hands-on tests of AI tools and agent workflows' },
+  { name: 'LangChain Blog', url: 'https://www.langchain.com/blog', rssUrl: 'https://www.langchain.com/blog/rss.xml',
+    priority: 96, topic: 'Coding', focus: 'Agent frameworks, deployment patterns and traces' },
+  { name: 'Hamel Husain', url: 'https://hamel.dev/blog/', rssUrl: 'https://hamel.dev/index.xml',
+    priority: 91, topic: 'Coding', focus: 'Coding agents, evaluations and benchmark methodology' },
+  { name: 'ClickHouse', url: 'https://clickhouse.com/blog', rssUrl: 'https://clickhouse.com/rss.xml',
+    priority: 89, topic: 'Coding', focus: 'AI observability, databases and performance measurements' },
+  { name: 'Tailscale', url: 'https://tailscale.com/blog', rssUrl: 'https://tailscale.com/blog/index.xml',
+    priority: 86, topic: 'Coding', focus: 'Agent identity, networking and developer infrastructure' },
+  { name: 'Chips and Cheese', url: 'https://chipsandcheese.com', rssUrl: 'https://chipsandcheese.com/feed/',
+    priority: 94, topic: 'Tech news', focus: 'Independent CPU and GPU architecture measurements' },
+  { name: 'Windows Latest', url: 'https://www.windowslatest.com', rssUrl: 'https://www.windowslatest.com/feed/',
+    priority: 94, topic: 'Tech news', focus: 'Windows previews, early feature sightings and hands-on tests' },
+  { name: 'ServeTheHome', url: 'https://www.servethehome.com', rssUrl: 'https://www.servethehome.com/feed/',
+    priority: 84, topic: 'Tech news', focus: 'Server hardware, GPUs and lab testing' },
+  { name: 'The Pragmatic Engineer', url: 'https://newsletter.pragmaticengineer.com', rssUrl: 'https://newsletter.pragmaticengineer.com/feed',
+    priority: 90, topic: 'Coding', focus: 'First-hand engineering reports and production incidents' },
+  { name: 'Roboflow', url: 'https://roboflow.com/blog', rssUrl: 'https://blog.roboflow.com/rss/',
+    priority: 97, topic: 'AI', focus: 'Vision model releases, image comparisons and working demos' },
+  { name: 'Google Gemini', url: 'https://blog.google/innovation-and-ai/models-and-research/gemini-models/', rssUrl: 'https://blog.google/products/gemini/rss/',
+    priority: 95, topic: 'AI', focus: 'First-party Gemini launches, evaluations and product changes' },
+];
+
 // The full catalog stays available for manual selection. Only these feeds start enabled.
 export const VISUAL_TOPICS = new Map<string, string>([
+  ...LONG_FORM_SOURCES.map(source => [source.name, source.topic] as const),
   ['AWS Machine Learning Blog', 'AI'],
   ['NVIDIA Developer Blog', 'AI'],
   ['Anthropic News', 'AI'],
@@ -22,6 +55,7 @@ export const VISUAL_TOPICS = new Map<string, string>([
 ]);
 
 export const DEFAULT_SOURCES: DefaultSource[] = [
+  ...LONG_FORM_SOURCES,
   { name: 'VS Code', url: 'https://code.visualstudio.com', rssUrl: 'https://code.visualstudio.com/feed.xml', priority: 95 },
   { name: 'Visual Studio Blog', url: 'https://devblogs.microsoft.com/visualstudio/', rssUrl: 'https://devblogs.microsoft.com/visualstudio/feed/', priority: 83 },
   { name: 'Android Developers', url: 'https://developer.android.com/blog', rssUrl: 'https://android-developers.googleblog.com/feeds/posts/default', priority: 90 },

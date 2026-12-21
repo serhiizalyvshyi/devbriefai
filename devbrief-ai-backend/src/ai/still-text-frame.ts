@@ -4,6 +4,7 @@ import { normalizeAsciiDashes } from '../common/ascii-dashes';
 import { DEVBRIEF_MASCOT_FILES } from './mascot-composite';
 import { brandMarks } from './cover-brands';
 import type { FrameImage } from './article-image-selection';
+import { MAX_ARTICLE_SLIDES } from './instagram-limits';
 
 const WIDTH = 1080;
 const INSET = 72;
@@ -37,8 +38,6 @@ export function slideColors(p: Palette, index: number) {
 }
 
 type Colors = ReturnType<typeof slideColors>;
-// The publisher sends at most ten items including the cover and closing card.
-const MAX_IDEAS = 8;
 
 function compact(text: string, limit: number) {
   const chars = Array.from(text.trim().replace(/\s+/g, ' '));
@@ -57,7 +56,7 @@ export function slideParagraphs(content: string): string[] {
   const bullet = /^(?:[•*-]|\d+[.)])\s+/;
   if (lines.length > 1 && !bullet.test(lines[0]) && bullet.test(lines[1])) lines.shift();
   const ideas = lines.map(line => line.replace(bullet, '').trim()).filter(Boolean);
-  return ideas.slice(0, MAX_IDEAS);
+  return ideas.slice(0, MAX_ARTICLE_SLIDES);
 }
 
 export function splitIdea(text: string) {

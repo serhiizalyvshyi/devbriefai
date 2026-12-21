@@ -179,7 +179,7 @@ export function DraftCard({
             <p className="text-xs text-muted-foreground">
               Put the hook first, then write each point on a new line as
               {' '}<span className="font-medium">• Short heading - Explanation</span>.
-              Only points with matching article images become slides (2–5).
+              Use 2–8 points with distinct article images. The cover and closing card are added separately.
             </p>
           )}
 

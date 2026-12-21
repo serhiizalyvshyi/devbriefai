@@ -1,4 +1,39 @@
-# Проверка источников для Instagram · 19 декабря 2026
+# Источники для длинных каруселей · 20 декабря 2026
+
+В каталоге 26 рекомендованных лент по AI, разработке и технологиям. Проверены 71 адрес RSS и Atom в поиске новых источников. После отбора повторно проверены первые шесть доступных записей каждой из 26 лент через загрузчик DevBrief. Для 53 из 156 записей он получил минимум шесть разных изображений. Среди 14 новых лент таких записей 35 из 84, среди прежних 12 лент — 18 из 72. У 34 из этих 53 записей дата публикации с 13 по 20 декабря включительно.
+
+Проверка учитывает файлы, которые удалось скачать, декодировать и отличить по содержимому после нормализации. Загрузчик рассматривает до 16 кандидатов и сохраняет до 8 иллюстраций. Он исключает мелкие изображения, аватары, часть рекламных блоков и карточек с цитатами. Доступность, задержки сети и частота публикаций у лент различаются. В некоторых лентах среди шести записей есть архивные материалы. Число иллюстраций показывает потенциал статьи до смыслового сопоставления. Платные модели для этой проверки не запускались.
+
+## Добавленные ленты
+
+Названия ведут на ленты, даты — на примеры статей. В столбце «6+» указана доля записей с шестью или более загруженными иллюстрациями.
+
+| Лента | 6+ | Что искать | Пример |
+|---|---:|---|---|
+| [Ahead of AI](https://magazine.sebastianraschka.com/feed) | 4/6 | Модели с открытыми весами, архитектура и тесты на локальном оборудовании | [2026-12-19 · 8 изобр.](https://magazine.sebastianraschka.com/p/roundup-looped-transformers-qwen4) |
+| [Interconnects](https://www.interconnects.ai/feed) | 1/6 | Ранние отчёты о релизах моделей и лабораториях | [2026-12-14 · 6 изобр.](https://www.interconnects.ai/p/latest-open-artifacts-26-new-deepseek) |
+| [Latent Space](https://www.latent.space/feed) | 2/6 | Интервью разработчиков и новые инструменты AI | [2026-12-18 · 7 изобр.](https://latent.space/p/databricks-unity-ontology/) |
+| [AI Tidbits](https://www.aitidbits.ai/feed) | 5/6 | Интерфейсы и сценарии работы с агентами | [2026-12-18 · 8 изобр.](https://www.aitidbits.ai/p/busy-beaver) |
+| [LangChain Blog](https://www.langchain.com/blog/rss.xml) | 1/6 | Архитектура долговременных агентов и их рабочие процессы | [2026-12-19 · 6 изобр.](https://www.langchain.com/blog/patterns-for-building-persistent-agents) |
+| [Hamel Husain](https://hamel.dev/index.xml) | 2/6 | Методика проверки бенчмарков и поведения агентов | [2026-12-17 · 8 изобр.](https://hamel.dev/blog/posts/benchmarks/) |
+| [ClickHouse](https://clickhouse.com/rss.xml) | 2/6 | Наблюдаемость и эксплуатация AI-систем | [2026-12-17 · 8 изобр.](https://clickhouse.com/blog/building-headless-ai-sre-agents-with-clickstack-mcp-api-keys) |
+| [Tailscale](https://tailscale.com/blog/index.xml) | 1/6 | Сетевая инфраструктура и права доступа агентов | [2026-12-14 · 8 изобр.](https://tailscale.com/blog/ai-agents-tailscale-identity-tags-policy) |
+| [Chips and Cheese](https://chipsandcheese.com/feed/) | 3/6 | Прямые сравнения архитектуры CPU и GPU | [2026-12-20 · 8 изобр.](https://chipsandcheese.com/p/amds-venice-soc-navigating-the-data) |
+| [Windows Latest](https://www.windowslatest.com/feed/) | 3/6 | Ранние функции Windows, тесты и снимки интерфейса | [2026-12-20 · 6 изобр.](https://www.windowslatest.com/2026/12/20/what-is-this-2014-era-microsoft-is-pitching-8gb-windows-11-laptops-as-up-to-40-faster-at-multitasking-and-many-users-arent-buying-it/) |
+| [ServeTheHome](https://www.servethehome.com/feed/) | 3/6 | Серверы, ускорители и локальные AI-станции | [2026-12-18 · 8 изобр.](https://www.servethehome.com/asus-ugen-intel-arc-pro-b70-review-b70-cranked-up-to-11/) |
+| [The Pragmatic Engineer](https://newsletter.pragmaticengineer.com/feed) | 2/6 | Инженерные разборы из первых рук | [2026-12-15 · 7 изобр.](https://newsletter.pragmaticengineer.com/p/exact-deepdive) |
+| [Roboflow](https://blog.roboflow.com/rss/) | 4/6 | Зрение, реальные камеры и демонстрации моделей | [2026-12-19 · 8 изобр.](https://roboflow.com/blog/edge-custom-apps) |
+| [Google Gemini](https://blog.google/products/gemini/rss/) | 2/6 | Официальные анонсы и графики оценки моделей Gemini | [2026-12-16 · 6 изобр.](https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-live-duplex-1/) |
+
+## Как отбирать материалы
+
+На странице **Sources** кнопка **Select visual feeds** выбирает весь список. В **Articles** с выбранным Instagram включите **Only load stories with 6+ article images** и нажмите **Reload articles**. Перед публикацией сверьте дату, права на изображения и статус продукта. Сведения о тестовых сборках и утечки требуют явной атрибуции. При совпадении новостей предпочтителен первоисточник.
+
+Для технических обзоров полезны оригинальные графики, независимые сравнения и демонстрации интерфейса. В этой выборке ленты APK Insight, Zed и Hugging Face не дали ни одной статьи с шестью доступными иллюстрациями из шести проверенных. Для части сайтов, включая SemiAnalysis, публичная лента была недоступна. Старые источники сохранены.
+
+---
+
+## Предыдущая проверка · 19 декабря 2026
 
 Проверены 46 лент из базы DevBriefAI и 16 кандидатов. В доступных RSS и Atom проверены 247 записей, включая повторы между лентами и недоступные страницы. Базовая выборка включала до трёх материалов на ленту. Для 23 лент выборку расширили до шести записей. Список ниже отражает проверку на эту дату.
 

@@ -58,7 +58,7 @@ export function SourcesPanel({
     const q = query.trim().toLowerCase();
     if (!q) return sources;
     return sources.filter((source) => {
-      const haystack = `${source.name} ${source.topic || ''} ${source.url} ${source.rssUrl || ''}`.toLowerCase();
+      const haystack = `${source.name} ${source.topic || ''} ${source.focus || ''} ${source.url} ${source.rssUrl || ''}`.toLowerCase();
       return haystack.includes(q);
     });
   }, [sources, query]);
@@ -221,11 +221,13 @@ export function SourcesPanel({
                                 </Badge>
                               )}
                               {source.topic && <Badge variant="secondary">{source.topic}</Badge>}
+                              {source.focus && <Badge variant="outline">Long reads</Badge>}
                               <Badge variant={isSelected ? 'secondary' : 'outline'}>
                                 {isSelected ? 'selected' : 'skipped'}
                               </Badge>
                               {!canSearch && <Badge variant="warning">no RSS</Badge>}
                             </div>
+                            {source.focus && <p className="text-sm">{source.focus}</p>}
                             <div className="space-y-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">
                               <p>
                                 Site:{' '}

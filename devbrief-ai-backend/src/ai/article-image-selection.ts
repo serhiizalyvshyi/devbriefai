@@ -1,6 +1,7 @@
 import sharp from 'sharp';
 import { ServiceUnavailableException } from '@nestjs/common';
 import type { ArticleImage } from './article-images';
+import { MAX_ARTICLE_SLIDES } from './instagram-limits';
 import { isIllustrationMotion, type IllustrationMotion } from './slide-motion';
 import { completeJson } from './providers/text';
 import { getAiProviderSettings } from './providers/settings';
@@ -8,7 +9,7 @@ import { getAiProviderSettings } from './providers/settings';
 export type FrameImage = Pick<ArticleImage, 'png' | 'description'> & { paragraph: number; motion?: IllustrationMotion };
 
 const MATCH_PROMPT = [
-  'Choose up to 5 useful article illustrations for an Instagram carousel, one per relevant point.',
+  `Choose up to ${MAX_ARTICLE_SLIDES} useful article illustrations for an Instagram carousel, one per relevant point. Include every distinct supported match.`,
   'Return JSON {"matches":[{"image":1,"paragraph":1,"kind":"diagram"}]} using the supplied 1-based IDs.',
   'Classify each illustration as bars (vertical bar chart), chart (other data plot), diagram (flow or architecture), code (source or terminal), or screen (other screenshot or photo). Omit kind when unsure.',
   'Previews, if supplied, are in image ID order. Match each screenshot, photo or chart to the',
@@ -49,7 +50,7 @@ export function selectMatches(images: ArticleImage[], paragraphs: string[], matc
   const add = (index: number, paragraph: number, kind: unknown) => {
     if (!Number.isInteger(index) || !Number.isInteger(paragraph) ||
         !images[index] || !paragraphs[paragraph] || used.has(paragraph) ||
-        chosen.has(index) || result.length >= 5) return;
+        chosen.has(index) || result.length >= MAX_ARTICLE_SLIDES) return;
     used.add(paragraph);
     chosen.add(index);
     const { png, description } = images[index];

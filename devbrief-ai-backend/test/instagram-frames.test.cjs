@@ -316,10 +316,10 @@ test('brand aliases use local icons and distinguish multiple mentions from multi
 
 test('brand detection reads beyond the image cutoff and ignores unrelated site links', () => {
   const html = '<article><nav><p>Apple</p></nav><p>Compare Google and Anthropic.</p>' +
-    Array.from({ length: 9 }, (_, i) => `<img src="/chart${i}.png">`).join('') +
+    Array.from({ length: 20 }, (_, i) => `<img src="/chart${i}.png">`).join('') +
     '<p>Also on AWS.</p><aside><p>Microsoft</p></aside><footer><p>Facebook</p></footer></article>';
   const images = extractCandidates(html, articleUrl);
-  assert.equal(images.length, 8);
+  assert.equal(images.length, 16);
   assert.deepEqual(images[0].articleBrands, ['google-icon', 'anthropic-icon', 'aws']);
   const slides = [{ role: 'hero', imageUrl: heroUrl }, { role: 'textFrame', imageUrl: heroUrl }];
   const draft = parseStillDuo({ kind: 'STILL_DUO', slides, articleBrands: images[0].articleBrands });
@@ -349,7 +349,7 @@ test('carousel colors alternate through the closing card with readable text on b
   const schemes = new Set(['A', 'B', 'C'].map(carouselPalette));
   assert.equal(schemes.size, 3);
   for (const scheme of schemes) {
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 10; i++) {
       const colors = slideColors(scheme, i);
       for (const background of [colors.start, colors.end]) {
         const bg = luminance(background);
@@ -373,9 +373,14 @@ test('fresh catalogs enable the selected feeds across all three topics', async (
   } });
   await sources.ensureDefaultSources();
   const selected = (await sources.list()).filter(s => s.enabled);
-  assert.equal(selected.length, 12);
+  assert.equal(selected.length, 26);
+  assert.equal(selected.filter(s => s.focus).length, 14);
+  assert.equal(new Set(selected.map(s => s.rssUrl)).size, selected.length);
+  await sources.ensureDefaultSources();
+  assert.equal((await sources.list()).filter(s => s.enabled).length, selected.length);
   for (const topic of ['AI', 'Coding', 'Tech news']) {
-    assert.equal(selected.filter(s => s.topic === topic).length, 4);
+    assert.equal(selected.filter(s => s.topic === topic && !s.focus).length, 4);
+    assert.ok(selected.some(s => s.topic === topic && s.focus));
   }
 });
 
@@ -410,6 +415,45 @@ test('visual queue rotates sources, skips unavailable articles and keeps non-Ins
   const result = await news.listAvailable(3, [], [], true);
   assert.deepEqual(result.map(row => row.url), ['b1', 'd1', 'a2']);
   assert.ok(result.every(row => row.imageCount === 3));
+});
+
+test('visual queue looks past short posts, prioritizes recent long stories and supports strict filtering', async t => {
+  const { NewsService } = require('../src/news/news.service');
+  const rows = [2, 4, 6, 8, 7].map((count, i) => ({
+    url: String(count), sourceId: String(i), publishedAt: new Date(Date.now() - (i === 4 ? 40 : 1) * 86400000),
+  }));
+  const news = new NewsService({ article: { findMany: async () => rows } });
+  t.mock.method(require('../src/ai/article-images'), 'loadArticleImages', async url => Array(Number(url)).fill(null));
+  assert.deepEqual((await news.listAvailable(2, [], [], true)).map(a => a.imageCount), [6, 8]);
+  assert.deepEqual((await news.listAvailable(4, [], [], true)).map(a => a.imageCount), [6, 8, 2, 4]);
+  assert.deepEqual((await news.listAvailable(5, [], [], true, true)).map(a => a.imageCount), [6, 8, 7]);
+});
+
+test('extracts article figures from blog bodies instead of sidebar articles and utility CSS', () => {
+  for (const name of ['post-content', 'blog-content', 'entry-content']) {
+    const html = '<article><img src="/wrong.png"></article><div class="' + name + '">' +
+      '<img class="rounded-full" src="/profile.jpg"><img src="/card.jpg" alt="A quote card reading: great!">' +
+      '<div class="[&amp;_img]:object-cover">' +
+      '<figure><img class="object-cover" src="/chart.png" alt="Chart"><figcaption>Chart</figcaption></figure>' +
+      '<img class="google-preferred-source-badge-dark" src="/promo.jpg"></div></div>';
+    const figures = extractCandidates(html, articleUrl);
+    assert.deepEqual(figures.map(f => [f.url, f.description]), [['https://example.org/chart.png', 'Chart']]);
+  }
+});
+
+test('only uses eight distinct illustrations and leaves room for both end cards', () => {
+  const { postPrompt } = require('../src/ai/prompts');
+  const images = Array.from({ length: 10 }, (_, index) => ({ description: 'Figure ' + index }));
+  const content = images.map(img => '• ' + img.description).join('\n');
+  const selected = selectMatches(images, images.map(img => img.description),
+    images.map((_, i) => ({ image: i + 1, paragraph: i + 1 })));
+  assert.equal(selected.length, 8);
+  assert.equal(slideParagraphs(content).length, 8);
+  const slides = ['hero', ...selected.map(() => 'textFrame'), 'cta'].map((role, i) => ({ role, imageUrl: heroUrl + i }));
+  assert.equal(stillDuoImageUrls({ kind: 'STILL_DUO', slides }).length, 10);
+  const article = { source: { name: 'Source' }, title: 'Story', url: articleUrl };
+  assert.match(postPrompt(article, '', ['INSTAGRAM'], images), /6–8 points/);
+  assert.doesNotMatch(postPrompt(article, '', ['INSTAGRAM'], images.slice(0, 3)), /6–8 points/);
 });
 
 test('a rejected story cannot erase existing drafts or trigger paid generation', async t => {

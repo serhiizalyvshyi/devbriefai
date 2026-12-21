@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useState } from 'react';
 import { ArticleList } from '@/components/dashboard/article-list';
 import { PlatformPicker } from '@/components/dashboard/platform-picker';
 import { PageHeader } from '@/components/layout/page-header';
@@ -16,6 +17,7 @@ export default function ArticlesPage() {
   const dashboard = useDashboard();
   const router = useRouter();
   const selectedCount = dashboard.selectedSourceIds.length;
+  const [longOnly, setLongOnly] = useState(false);
 
   async function handleGenerate(id: string) {
     const ok = await dashboard.generateForArticle(id);
@@ -44,7 +46,7 @@ export default function ArticlesPage() {
             <Button
               className="btn-cta whitespace-nowrap"
               disabled={Boolean(dashboard.busy)}
-              onClick={() => void dashboard.reloadArticles()}
+              onClick={() => void dashboard.reloadArticles(longOnly && dashboard.selectedPlatforms.includes('INSTAGRAM'))}
             >
               Reload articles
             </Button>
@@ -74,6 +76,17 @@ export default function ArticlesPage() {
             disabled={Boolean(dashboard.busy)}
             onToggle={dashboard.togglePlatform}
           />
+          {dashboard.selectedPlatforms.includes('INSTAGRAM') && (
+            <label className="mt-4 flex cursor-pointer items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-0.5 size-4 accent-accent" checked={longOnly}
+                disabled={Boolean(dashboard.busy)} onChange={event => setLongOnly(event.target.checked)} />
+              <span>Only load stories with 6+ article images
+                <span className="mt-1 block text-xs text-muted-foreground">
+                  Reload articles to apply. Instagram uses up to 8 distinct images that match the story.
+                </span>
+              </span>
+            </label>
+          )}
           {dashboard.selectedPlatforms.includes('INSTAGRAM') && (
             <p className="mt-3 text-sm text-muted-foreground">
               Instagram targets 70% swipeable video carousels and 30% Reels.

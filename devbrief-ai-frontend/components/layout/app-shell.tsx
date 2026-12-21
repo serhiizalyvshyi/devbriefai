@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useDashboard } from '@/features/dashboard/dashboard-context';
 import { cn } from '@/lib/utils';
+import { APP_ICON } from '@/lib/brand';
 
 const navItems = [
   {
@@ -95,16 +96,14 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-const BRAND_EMBLEM = '/images/Futuristic DevBriefAI Cyber Emblem.png';
-
 function SidebarBrand() {
   return (
     <div className="flex items-start gap-3 px-1">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={BRAND_EMBLEM}
+        src={APP_ICON}
         alt="DevBrief AI"
-        className="size-11 shrink-0 rounded-full object-cover"
+        className="size-11 shrink-0 rounded-lg object-contain"
       />
       <div className="min-w-0 space-y-1">
         <p className="text-lg font-bold tracking-tight">DevBrief AI</p>
@@ -150,9 +149,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="flex min-w-0 items-center gap-2.5">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={BRAND_EMBLEM}
+                src={APP_ICON}
                 alt="DevBrief AI"
-                className="size-9 shrink-0 rounded-full object-cover"
+                className="size-9 shrink-0 rounded-lg object-contain"
               />
               <div className="min-w-0">
                 <p className="text-base font-bold">DevBrief AI</p>

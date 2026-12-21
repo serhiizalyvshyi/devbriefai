@@ -5,6 +5,7 @@ export type NewsSource = {
   rssUrl: string | null;
   enabled: boolean;
   topic?: string | null;
+  focus?: string | null;
   priority: number;
   createdAt: string;
   updatedAt: string;
@@ -16,6 +17,7 @@ export type ArticleSource = {
 
 export type Article = {
   imageCount?: number;
+  publishedAt?: string | null;
   id: string;
   title: string;
   url: string;

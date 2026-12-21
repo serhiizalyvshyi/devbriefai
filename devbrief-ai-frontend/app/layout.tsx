@@ -1,11 +1,13 @@
 import type { Metadata } from 'next';
 import { ThemeProvider } from '@/components/theme/theme-provider';
+import { APP_ICON } from '@/lib/brand';
 import { THEME_STORAGE_KEY } from '@/lib/theme';
 import './globals.css';
 
 export const metadata: Metadata = {
   title: 'DevBrief AI',
   description: 'AI-powered developer news publishing dashboard',
+  icons: { icon: { url: APP_ICON, type: 'image/png' } },
 };
 
 const themeBootScript = `

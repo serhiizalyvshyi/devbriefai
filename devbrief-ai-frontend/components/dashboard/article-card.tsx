@@ -45,7 +45,7 @@ export function ArticleCard({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const generateDisabled = Boolean(busy) || !checked || !platformsSelected;
   const generateHint = !platformsSelected
-    ? 'Select at least one platform above (Telegram, Threads, Instagram)'
+    ? 'Select at least one platform above'
     : !checked
       ? 'Select the checkbox on this article to enable Generate posts'
       : undefined;
@@ -84,7 +84,14 @@ export function ArticleCard({
             />
             <div className="flex min-w-0 flex-1 flex-wrap gap-2">
               <Badge variant="secondary">{article.source.name}</Badge>
-              {article.imageCount != null && <Badge variant="accent">{article.imageCount} article images</Badge>}
+              {article.publishedAt && (
+                <time className="self-center text-xs text-muted-foreground" dateTime={article.publishedAt}>
+                  {new Date(article.publishedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                </time>
+              )}
+              {article.imageCount != null && (
+                <Badge variant={article.imageCount >= 6 ? 'success' : 'accent'}>{article.imageCount} article images</Badge>
+              )}
               <Badge variant={statusVariant(article.status)}>{article.status}</Badge>
               {article.relevanceScore != null && (
                 <Badge variant="outline">Score {article.relevanceScore}</Badge>
