@@ -373,8 +373,10 @@ test('fresh catalogs enable the selected feeds across all three topics', async (
   } });
   await sources.ensureDefaultSources();
   const selected = (await sources.list()).filter(s => s.enabled);
-  assert.equal(selected.length, 26);
-  assert.equal(selected.filter(s => s.focus).length, 14);
+  assert.equal(selected.length, 27);
+  assert.equal(selected.filter(s => s.focus).length, 15);
+  assert.ok(selected.some(s => s.name === "It's FOSS Apps" && s.topic === 'Coding' &&
+    s.rssUrl === 'https://itsfoss.com/tag/apps/rss/'));
   assert.equal(new Set(selected.map(s => s.rssUrl)).size, selected.length);
   await sources.ensureDefaultSources();
   assert.equal((await sources.list()).filter(s => s.enabled).length, selected.length);

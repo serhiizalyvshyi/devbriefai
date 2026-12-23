@@ -17,6 +17,8 @@ export const LONG_FORM_SOURCES: (DefaultSource & { topic: string; focus: string 
     priority: 93, topic: 'AI', focus: 'Hands-on tests of AI tools and agent workflows' },
   { name: 'LangChain Blog', url: 'https://www.langchain.com/blog', rssUrl: 'https://www.langchain.com/blog/rss.xml',
     priority: 96, topic: 'Coding', focus: 'Agent frameworks, deployment patterns and traces' },
+  { name: "It's FOSS Apps", url: 'https://itsfoss.com/tag/apps/', rssUrl: 'https://itsfoss.com/tag/apps/rss/',
+    priority: 92, topic: 'Coding', focus: 'Hands-on reviews of open-source GitHub projects, Linux apps and developer tools' },
   { name: 'Hamel Husain', url: 'https://hamel.dev/blog/', rssUrl: 'https://hamel.dev/index.xml',
     priority: 91, topic: 'Coding', focus: 'Coding agents, evaluations and benchmark methodology' },
   { name: 'ClickHouse', url: 'https://clickhouse.com/blog', rssUrl: 'https://clickhouse.com/rss.xml',
