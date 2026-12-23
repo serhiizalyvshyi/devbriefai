@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { readFile, stat, unlink } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readFile, stat, unlink, writeFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { ConflictException, ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
 import sharp from 'sharp';
@@ -87,12 +87,17 @@ async function renderClip(slide: StillDuoSlide, output: string) {
 }
 
 async function renderReel(slides: StillDuoSlide[], output: string) {
-  const inputs = slides.flatMap(slide => ['-threads', '1', '-i', localFile(slide.videoUrl!, 'mp4')]);
-  const sources = slides.map((_, i) => '[' + i + ':v]').join('');
-  // Extend the blank margins to 9:16. Preserve all chart labels and leave room for player controls.
-  await encode([...inputs, '-filter_complex', sources + 'concat=n=' + slides.length +
-    ':v=1:a=0,pad=1080:1920:0:240,fillborders=top=240:bottom=330:mode=smear[out]',
-    '-map', '[out]', ...encoding, output]);
+  const manifest = output + '.ffconcat';
+  // The clips share the same codec and dimensions. Open one decoder at a time.
+  const files = slides.map(slide => `file '${basename(localFile(slide.videoUrl!, 'mp4'))}'`);
+  await writeFile(manifest, files.join('\n') + '\n', { flag: 'wx' });
+  try {
+    await encode(['-f', 'concat', '-safe', '1', '-threads', '1', '-i', manifest,
+      '-vf', 'pad=1080:1920:0:240,fillborders=top=240:bottom=330:mode=smear',
+      '-map', '0:v:0', ...encoding, output]);
+  } finally {
+    await unlink(manifest).catch(() => {});
+  }
 }
 
 async function cached(url?: string) {

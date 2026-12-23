@@ -16,6 +16,12 @@ import type {
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
+class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
@@ -30,28 +36,55 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (/failed to fetch|networkerror|load failed/i.test(message)) {
-      throw new Error('The API stopped responding. Wait for the server to come back, then try again.');
+      throw new ApiError('The API stopped responding. Wait for the server to come back, then try again.', 0);
     }
     throw error;
   }
 
   if (!response.ok) {
     let message = `Request failed: ${response.status}`;
+    const text = await response.text();
     try {
-      const payload = await response.json();
+      const payload = JSON.parse(text);
       if (typeof payload?.message === 'string') message = payload.message;
       else if (Array.isArray(payload?.message)) message = payload.message.join(', ');
     } catch {
-      const text = await response.text();
-      if (text) message = text;
+      if (text && response.headers.get('content-type')?.includes('text/plain')) message = text;
     }
     if (response.status === 429 && message.startsWith('Request failed')) {
       message = 'AI rate limit reached. Wait a minute and try again.';
     }
-    throw new Error(message);
+    throw new ApiError(message, response.status);
   }
 
   return response.json() as Promise<T>;
+}
+
+type GenerationStatus =
+  | { status: 'running' }
+  | { status: 'complete'; posts: Post[] }
+  | { status: 'failed'; message: string };
+
+async function waitForGeneration(id: string) {
+  const deadline = Date.now() + 25 * 60_000;
+  let failures = 0;
+  while (Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 2500));
+    let job: GenerationStatus;
+    try {
+      job = await request<GenerationStatus>(`/ai/generation/${id}`, { signal: AbortSignal.timeout(10000) });
+      failures = 0;
+    } catch (error) {
+      const temporary = error instanceof ApiError ? [0, 502, 503, 504].includes(error.status) :
+        error instanceof Error && error.name === 'TimeoutError';
+      if (temporary && ++failures < 8) continue;
+      if (temporary) throw new Error('Could not check generation status. Check Drafts before starting again.');
+      throw error;
+    }
+    if (job.status === 'complete') return job.posts;
+    if (job.status === 'failed') throw new Error(job.message);
+  }
+  throw new Error('Generation is taking longer than expected. Check Drafts before starting again.');
 }
 
 export const api = {
@@ -93,11 +126,13 @@ export const api = {
       body: JSON.stringify({ ids }),
     }),
   scoreArticle: (id: string) => request<Article>(`/ai/score/${id}`, { method: 'POST' }),
-  generateForArticle: (id: string, notes?: string, platforms?: string[]) =>
-    request<Post[]>(`/ai/generate/${id}`, {
+  generateForArticle: async (id: string, notes?: string, platforms?: string[]) => {
+    const job = await request<{ id: string }>(`/ai/generation/${id}`, {
       method: 'POST',
       body: JSON.stringify({ notes, platforms }),
-    }),
+    });
+    return waitForGeneration(job.id);
+  },
   searchAudio: (q: string, signal?: AbortSignal) =>
     request<AudioTrack[]>('/publish/instagram/audio?' + new URLSearchParams({ type: 'music', q }), { signal }),
   previewAudio: (id: string) => API + '/publish/instagram/audio/' + encodeURIComponent(id) + '/preview',
