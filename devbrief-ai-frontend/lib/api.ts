@@ -67,20 +67,23 @@ type GenerationStatus =
 
 async function waitForGeneration(id: string) {
   const deadline = Date.now() + 25 * 60_000;
-  let unavailableSince: number | undefined;
+  let delay = 2500;
   while (Date.now() < deadline) {
-    await new Promise(resolve => setTimeout(resolve, unavailableSince === undefined ? 2500 : 5000));
+    await new Promise(resolve => setTimeout(resolve, Math.min(delay, deadline - Date.now())));
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
     let job: GenerationStatus;
     try {
-      job = await request<GenerationStatus>(`/ai/generation/${id}`, { signal: AbortSignal.timeout(10000) });
-      unavailableSince = undefined;
+      job = await request<GenerationStatus>(`/ai/generation/${id}`, {
+        signal: AbortSignal.timeout(Math.min(10_000, remaining)),
+      });
+      delay = 2500;
     } catch (error) {
       const temporary = error instanceof ApiError ? [0, 500, 502, 503, 504].includes(error.status) :
         error instanceof Error && error.name === 'TimeoutError';
       if (!temporary) throw error;
-      unavailableSince ??= Date.now();
-      if (Date.now() - unavailableSince < 3 * 60_000) continue;
-      throw new Error('Could not check generation status. Check Drafts before starting again.');
+      delay = Math.min(delay * 2, 12_000);
+      continue;
     }
     if (job.status === 'complete') return job.posts;
     if (job.status === 'failed') throw new Error(job.message);

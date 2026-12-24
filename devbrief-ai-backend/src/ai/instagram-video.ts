@@ -13,6 +13,7 @@ const directory = join(process.cwd(), 'uploads', 'generated');
 const FPS = 24;
 const SECONDS = 5;
 const encoding = ['-c:v', 'libx264', '-threads', '1', '-preset', 'veryfast', '-crf', '17',
+  '-x264-params', 'rc-lookahead=4:sync-lookahead=0',
   '-pix_fmt', 'yuv420p', '-r', String(FPS), '-g', String(FPS * 2), '-movflags', '+faststart', '-an'];
 
 const pause = () => new Promise<void>(resolve => setImmediate(resolve));
@@ -121,7 +122,9 @@ async function cached(url?: string) {
 
 let rendering = false;
 
-export async function setInstagramFormat(duo: StillDuo, format: InstagramFormat) {
+export async function setInstagramFormat(
+  duo: StillDuo, format: InstagramFormat, saveProgress?: (carousel: StillDuo) => Promise<void>,
+) {
   if (format === 'photos') return { ...duo, format };
   if (rendering) throw new ConflictException('A video is already rendering. Try again when it finishes.');
   if (duo.slides.length > 10 || duo.slides[0].role !== 'hero' || duo.slides.at(-1)?.role !== 'cta' ||
@@ -143,12 +146,14 @@ export async function setInstagramFormat(duo: StillDuo, format: InstagramFormat)
       const file = localFile(slide.videoUrl, 'mp4');
       created.push(file);
       await renderClip(slide, file);
+      await saveProgress?.(result);
     }
     if (format === 'reel' && !await cached(result.reelUrl)) {
       result.reelUrl = prefix + '-reel.mp4';
       const file = localFile(result.reelUrl, 'mp4');
       created.push(file);
       await renderReel(result.slides, file);
+      await saveProgress?.(result);
     }
     return result;
   } catch (error) {

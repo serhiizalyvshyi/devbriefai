@@ -1,54 +1,65 @@
 ﻿import { ConflictException, HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { type Prisma } from '@prisma/client';
+import { Interval } from '@nestjs/schedule';
+import type { Prisma, RunLog } from '@prisma/client';
 import { PrismaService } from '../config/prisma.service';
 import { AiService } from './ai.service';
+import type { StillDuo } from './still-duo';
 
 const jobType = 'manual-generation';
 const heartbeatInterval = 15_000;
 const heartbeatTimeout = 90_000;
+const maxAttempts = 3;
 const retention = 24 * 60 * 60_000;
-const interrupted = 'The API stopped during generation. Check Drafts before starting again.';
+const legacyInterruption = 'Generation was interrupted. Check Drafts, then start generation again.';
 
-type JobDetails = { articleId: string; heartbeat: number; postIds?: string[]; message?: string };
+type JobDetails = {
+  articleId: string;
+  heartbeat: number;
+  request?: { notes?: string; platforms?: string[] };
+  attempt?: number;
+  text?: Record<string, unknown>;
+  instagram?: StillDuo;
+  draftIds?: string[];
+  postIds?: string[];
+  message?: string;
+};
 
 @Injectable()
 export class GenerationJobs {
   private readonly logger = new Logger(GenerationJobs.name);
-  private active?: { articleId: string; id: string };
+  private working = false;
 
   constructor(private readonly ai: AiService, private readonly prisma: PrismaService) {}
 
   async start(articleId: string, notes?: string, platforms?: string[]) {
-    if (this.active?.articleId === articleId) return { id: this.active.id };
-    if (this.active) throw new ConflictException('Another draft is generating. Wait until it finishes.');
-
     const job = await this.prisma.$transaction(async tx => {
-      // Serialize manual starts across workers. The lock is held only during admission.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(703514092)`;
-      const current = await tx.runLog.findFirst({ where: { type: jobType, status: 'running' } });
-      const now = Date.now();
+      await this.lock(tx);
+      const current = await this.runningJob(tx);
       if (current) {
         const details = current.details as JobDetails;
-        if (now - details.heartbeat >= heartbeatTimeout) {
-          const expired = await tx.runLog.updateMany({
-            where: { id: current.id, status: 'running', details: { path: ['heartbeat'], equals: details.heartbeat } },
-            data: { status: 'failed', endedAt: new Date(now), details: { ...details, message: interrupted } },
-          });
-          if (expired.count) {
-            return this.createJob(tx, articleId, now);
-          }
+        if (!await this.expireUnrecoverableJob(tx, current, details)) {
+          if (details.articleId === articleId) return { id: current.id };
+          throw new ConflictException('Another draft is generating. Wait until it finishes.');
         }
-        if (details.articleId === articleId) return { id: current.id, created: false };
-        throw new ConflictException('Another draft is generating. Wait until it finishes.');
       }
-      return this.createJob(tx, articleId, now);
+
+      await tx.runLog.deleteMany({
+        where: { type: jobType, endedAt: { lt: new Date(Date.now() - retention) } },
+      });
+      return tx.runLog.create({
+        data: {
+          type: jobType, status: 'running',
+          details: { articleId, heartbeat: 0, attempt: 0, request: {
+            ...(notes === undefined ? {} : { notes }),
+            ...(platforms === undefined ? {} : { platforms }),
+          } },
+        },
+        select: { id: true },
+      });
     });
 
-    if (job.created) {
-      this.active = { articleId, id: job.id };
-      setImmediate(() => void this.generate(job.id, articleId, notes, platforms));
-    }
-    return { id: job.id };
+    setImmediate(() => void this.runPending());
+    return job;
   }
 
   async status(id: string) {
@@ -63,57 +74,110 @@ export class GenerationJobs {
       });
       return { status: 'complete', posts };
     }
-    if (job.status === 'failed' || Date.now() - details.heartbeat >= heartbeatTimeout) {
-      return { status: 'failed', message: details.message ?? interrupted };
+    if (job.status === 'failed' || (!details.request && this.leaseExpired(details))) {
+      return { status: 'failed', message: details.message ?? legacyInterruption };
     }
     return { status: 'running' };
   }
 
-  private async createJob(tx: Prisma.TransactionClient, articleId: string, now: number) {
-    await tx.runLog.deleteMany({
-      where: { type: jobType, endedAt: { lt: new Date(now - retention) } },
-    });
-    const { id } = await tx.runLog.create({
-      data: { type: jobType, status: 'running', details: { articleId, heartbeat: now } },
-      select: { id: true },
-    });
-    return { id, created: true };
+  @Interval(5000)
+  async runPending() {
+    if (this.working) return;
+    this.working = true;
+    try {
+      const candidate = await this.runningJob(this.prisma);
+      if (!candidate || !this.leaseExpired(candidate.details as JobDetails)) return;
+      const claim = await this.prisma.$transaction(async tx => {
+        await this.lock(tx);
+        const current = await this.runningJob(tx);
+        if (!current) return;
+        const details = current.details as JobDetails;
+        if (!this.leaseExpired(details) || await this.expireUnrecoverableJob(tx, current, details)) return;
+
+        const attempt = (details.attempt ?? 0) + 1;
+        const claimed = await tx.runLog.updateMany({
+          where: { id: current.id, status: 'running', details: { path: ['heartbeat'], equals: details.heartbeat } },
+          data: { details: { ...(current.details as Prisma.JsonObject), attempt, heartbeat: Date.now() } },
+        });
+        if (claimed.count) return { id: current.id, details, attempt };
+      });
+      if (claim) await this.generate(claim.id, claim.details, claim.attempt);
+    } catch (error) {
+      this.logger.error('Could not process the generation queue', error);
+    } finally {
+      this.working = false;
+    }
   }
 
-  private async generate(id: string, articleId: string, notes?: string, platforms?: string[]) {
-    this.logger.log(`Starting generation ${id} for article ${articleId}`);
-    let heartbeat: Promise<unknown> | undefined;
+  private lock(tx: Prisma.TransactionClient) {
+    return tx.$executeRaw`SELECT pg_advisory_xact_lock(703514092)`;
+  }
+
+  private runningJob(tx: Prisma.TransactionClient) {
+    return tx.runLog.findFirst({ where: { type: jobType, status: 'running' } });
+  }
+
+  private leaseExpired(details: JobDetails) {
+    return Date.now() - details.heartbeat >= heartbeatTimeout;
+  }
+
+  private async expireUnrecoverableJob(tx: Prisma.TransactionClient, job: RunLog, details: JobDetails) {
+    if (!this.leaseExpired(details) || (details.request && (details.attempt ?? 0) < maxAttempts)) return false;
+    const message = !details.request ? legacyInterruption : details.draftIds
+      ? 'Drafts were saved, but their media could not be finished after repeated API restarts. Open Drafts to review them.'
+      : 'The API repeatedly stopped during generation. Please try again when the service is stable.';
+    const expired = await tx.runLog.updateMany({
+      where: { id: job.id, status: 'running', details: { path: ['heartbeat'], equals: details.heartbeat } },
+      data: { status: 'failed', endedAt: new Date(), details: { ...(job.details as Prisma.JsonObject), message } },
+    });
+    return expired.count > 0;
+  }
+
+  private async saveProgress(tx: Prisma.TransactionClient, id: string, attempt: number, patch: Partial<JobDetails>) {
+    // Merge checkpoints without overwriting a heartbeat from another query.
+    const changed = await tx.$executeRaw`
+      UPDATE "RunLog"
+      SET "details" = "details" || ${JSON.stringify(patch)}::jsonb
+      WHERE "id" = ${id} AND "status" = 'running' AND "details"->>'attempt' = ${String(attempt)}
+    `;
+    if (!changed) throw new ConflictException('Generation has resumed on another worker.');
+  }
+
+  private async generate(id: string, details: JobDetails, attempt: number) {
+    const { articleId, request, draftIds, text, instagram } = details;
+    this.logger.log(`Starting generation ${id} for article ${articleId} (attempt ${attempt}/${maxAttempts})`);
+    let heartbeat: Promise<void> | undefined;
     const timer = setInterval(() => {
       if (heartbeat) return;
-      heartbeat = this.prisma.runLog.updateMany({
-        where: { id, status: 'running' },
-        data: { details: { articleId, heartbeat: Date.now() } },
-      }).catch(error => this.logger.error(`Could not update heartbeat for generation ${id}`, error))
+      heartbeat = this.saveProgress(this.prisma, id, attempt, { heartbeat: Date.now() })
+        .catch(error => this.logger.error(`Could not renew generation ${id}`, error))
         .finally(() => { heartbeat = undefined; });
     }, heartbeatInterval);
 
     let result: { status: 'complete'; postIds: string[] } | { status: 'failed'; message: string };
     try {
-      const posts = await this.ai.generateForArticle(articleId, notes, platforms);
+      const posts = draftIds
+        ? await this.ai.resumeDraftGeneration(articleId, draftIds)
+        : await this.ai.generateForArticle(articleId, request?.notes, request?.platforms, {
+            text, instagram,
+            saveText: text => this.saveProgress(this.prisma, id, attempt, { text }),
+            saveInstagram: instagram => this.saveProgress(this.prisma, id, attempt, { instagram }),
+            saveDraftIds: (tx, draftIds) => this.saveProgress(tx, id, attempt, { draftIds }),
+          });
       result = { status: 'complete', postIds: posts.map(post => post.id) };
     } catch (error) {
       const message = error instanceof HttpException ? error.message : 'Draft generation failed. Check the API logs.';
-      this.logger.error(`Generation ${id} failed`, error);
+      this.logger.error(`Generation ${id} failed on attempt ${attempt}`, error);
       result = { status: 'failed', message };
+    } finally {
+      clearInterval(timer);
     }
 
-    clearInterval(timer);
-    try {
-      const { status, ...details } = result;
-      await this.prisma.runLog.updateMany({
-        where: { id, status: 'running' },
-        data: { status, endedAt: new Date(), details: { articleId, heartbeat: Date.now(), ...details } },
-      });
-      if (status === 'complete') this.logger.log(`Completed generation ${id}`);
-    } catch (error) {
-      this.logger.error(`Could not save result for generation ${id}`, error);
-    } finally {
-      this.active = undefined;
-    }
+    const { status, ...outcome } = result;
+    const stored = await this.prisma.runLog.updateMany({
+      where: { id, status: 'running', details: { path: ['attempt'], equals: attempt } },
+      data: { status, endedAt: new Date(), details: { articleId, heartbeat: Date.now(), ...outcome } },
+    });
+    if (stored.count && status === 'complete') this.logger.log(`Completed generation ${id}`);
   }
 }

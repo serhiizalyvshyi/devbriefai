@@ -148,7 +148,7 @@ export function extractCandidates(html: string, base: string): Candidate[] {
   return [...candidates.values()].map(candidate => ({ ...candidate, articleBrands }));
 }
 
-export async function prepareArticleImage(data: Buffer) {
+async function decodeArticleImage(data: Buffer) {
   // Only decode raster formats. Restrict the decoded area as well as the wire size.
   const signature = data.toString('latin1', 0, 12);
   if (!/^(\x89PNG\r\n\x1a\n|\xff\xd8\xff|GIF8[79]a|RIFF.{4}WEBP|.{4}ftypavi[fs])/s.test(signature)) return;
@@ -159,6 +159,18 @@ export async function prepareArticleImage(data: Buffer) {
   return image.rotate().resize(1000, 890, { fit: 'inside', withoutEnlargement: true }).png().toBuffer();
 }
 
+// Downloads can overlap, but decoding several 20-megapixel inputs can exhaust the instance.
+let decodeQueue: Promise<unknown> = Promise.resolve();
+
+export function prepareArticleImage(data: Buffer, deadline?: AbortSignal) {
+  const decoded = decodeQueue.then(() => {
+    deadline?.throwIfAborted();
+    return decodeArticleImage(data);
+  });
+  decodeQueue = decoded.catch(() => {});
+  return decoded;
+}
+
 async function fetchArticleImages(articleUrl: string): Promise<ArticleImage[]> {
   const deadline = AbortSignal.timeout(10000);
   const page = await download(articleUrl, false, deadline);
@@ -167,7 +179,7 @@ async function fetchArticleImages(articleUrl: string): Promise<ArticleImage[]> {
   for (let i = 0; i < candidates.length && !deadline.aborted && images.length < MAX_ARTICLE_SLIDES; i += 3) {
     const batch = await Promise.allSettled(candidates.slice(i, i + 3).map(async candidate => {
       const { data } = await download(candidate.url, true, deadline);
-      const png = await prepareArticleImage(data);
+      const png = await prepareArticleImage(data, deadline);
       return png && { ...candidate, png };
     }));
     for (const result of batch) {
@@ -181,10 +193,19 @@ async function fetchArticleImages(articleUrl: string): Promise<ArticleImage[]> {
 
 // Reuse the exact images checked in the queue during generation. Limit both memory and age.
 const cache = new Map<string, { images: ArticleImage[]; expires: number; bytes: number }>();
+const pending = new Map<string, Promise<ArticleImage[]>>();
 let cacheBytes = 0;
 export async function loadArticleImages(url: string): Promise<ArticleImage[]> {
   const hit = cache.get(url);
   if (hit && hit.expires > Date.now()) return hit.images;
+  const request = pending.get(url);
+  if (request) return request;
+  const fetch = cacheArticleImages(url).finally(() => pending.delete(url));
+  pending.set(url, fetch);
+  return fetch;
+}
+
+async function cacheArticleImages(url: string) {
   const images = await fetchArticleImages(url);
   const bytes = images.reduce((size, image) => size + image.png.length, 0);
   const previous = cache.get(url);
@@ -193,7 +214,7 @@ export async function loadArticleImages(url: string): Promise<ArticleImage[]> {
   cache.set(url, { images, bytes, expires: Date.now() + 15 * 60_000 });
   cacheBytes += bytes;
   for (const [key, entry] of cache) {
-    if (cacheBytes <= 48 * 1024 * 1024 && cache.size <= 80) break;
+    if (cacheBytes <= 24 * 1024 * 1024 && cache.size <= 80) break;
     cache.delete(key);
     cacheBytes -= entry.bytes;
   }
