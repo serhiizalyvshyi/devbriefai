@@ -1,4 +1,4 @@
-import { HttpException, Injectable, NotFoundException } from '@nestjs/common';
+import { HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'fs/promises';
@@ -73,6 +73,8 @@ function mapAiError(error: unknown): never {
 
 @Injectable()
 export class AiService {
+  private readonly logger = new Logger(AiService.name);
+
   constructor(private prisma: PrismaService) {}
 
   getProviders() {
@@ -361,6 +363,7 @@ export class AiService {
     // Verify and render before replacing any drafts. A rejected story leaves existing work intact.
     let carousel: StillDuo | undefined;
     if (candidates) {
+      this.logger.log(`Preparing Instagram slides for article ${articleId}`);
       const saved = parseStillDuo(existing.find(post => post.platform === 'INSTAGRAM')?.carouselJson);
       const slides = await createInstagramCarousel({
         id: randomUUID(), content: contentByPlatform.INSTAGRAM, headline: coverHeadline || article.title,
@@ -378,6 +381,7 @@ export class AiService {
         const [videos, reels] = await Promise.all([count('videos'), count('reel')]);
         format = chooseInstagramFormat({ videos, reels }, result.instagramStoryType, article.title, slides);
       }
+      this.logger.log(`Rendering Instagram ${format} for article ${articleId} (${slides.slides.length} slides)`);
       carousel = await setInstagramFormat(slides, format);
       if (saved?.reelAudio) carousel.reelAudio = saved.reelAudio;
     }

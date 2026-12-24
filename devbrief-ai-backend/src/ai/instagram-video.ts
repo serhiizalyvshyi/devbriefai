@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { pipeline } from 'node:stream/promises';
+import { finished } from 'node:stream/promises';
 import { ConflictException, ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
 import sharp from 'sharp';
 import { HEIGHT, WIDTH, illustrationMotion, isIllustrationMotion, motionFrame, type Motion } from './slide-motion';
@@ -24,7 +24,9 @@ function localFile(url: string, type: 'jpg' | 'mp4') {
   return join(directory, name);
 }
 
-async function encode(args: string[], frames?: Iterable<Buffer> | AsyncIterable<Buffer>) {
+type WriteFrame = (frame: Buffer) => Promise<void>;
+
+async function encode(args: string[], frames?: (write: WriteFrame) => Promise<void>) {
   const child = spawn(process.env.FFMPEG_PATH || 'ffmpeg', ['-hide_banner', '-loglevel', 'error', '-n',
     '-filter_threads', '1', '-filter_complex_threads', '1', ...args], {
     windowsHide: true, timeout: 180_000, stdio: ['pipe', 'ignore', 'pipe'],
@@ -33,17 +35,28 @@ async function encode(args: string[], frames?: Iterable<Buffer> | AsyncIterable<
   child.stderr.on('data', chunk => { detail = (detail + chunk).slice(-800); });
   const exit = new Promise<void>((resolve, reject) => {
     child.once('error', reject);
-    child.once('close', code => code === 0 ? resolve() : reject(new Error(detail || 'Video encoder stopped')));
+    child.once('close', (code, signal) => code === 0
+      ? resolve()
+      : reject(new Error(detail || `Video encoder stopped (${signal ?? code})`)));
   });
+  const stdin = finished(child.stdin, { cleanup: true });
+  const write: WriteFrame = frame => new Promise((resolve, reject) => {
+    child.stdin.write(frame, error => error ? reject(error) : resolve());
+  });
+  const sendFrames = async () => {
+    await frames?.(write);
+    child.stdin.end();
+  };
   try {
-    await Promise.all([exit, pipeline(frames ?? [], child.stdin)]);
+    await Promise.all([exit, stdin, sendFrames()]);
   } catch (err) {
     child.kill();
-    await exit.catch(() => {});
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+    const [encoder] = await Promise.allSettled([exit]);
+    const cause = encoder.status === 'rejected' ? encoder.reason : err;
+    if ((cause as NodeJS.ErrnoException).code === 'ENOENT') {
       throw new ServiceUnavailableException('Install FFmpeg or configure FFMPEG_PATH to animate slides.');
     }
-    console.error('Instagram video encoding failed', detail || err);
+    console.error('Instagram video encoding failed', detail || cause);
     throw new ServiceUnavailableException('Unable to encode the Instagram video. Check FFmpeg and available disk space.');
   }
 }
@@ -55,11 +68,11 @@ async function renderClip(slide: StillDuoSlide, output: string) {
     throw new UnprocessableEntityException('Choose New carousel before animating older square slides.');
   }
   // FFmpeg holds the last supplied frame for the rest of the five-second clip.
-  const writeClip = (frames: Iterable<Buffer> | AsyncIterable<Buffer>, count: number) =>
+  const writeClip = (frames: (write: WriteFrame) => Promise<void>, count: number) =>
     encode(['-f', 'rawvideo', '-pixel_format', 'rgb24', '-video_size', WIDTH + 'x' + HEIGHT,
       '-framerate', String(FPS), '-i', 'pipe:0', '-vf', 'tpad=stop_mode=clone:stop=' + (FPS * SECONDS - count),
       ...encoding, output], frames);
-  if (slide.role === 'hero') return writeClip([rgb.data], 1);
+  if (slide.role === 'hero') return writeClip(write => write(rgb.data), 1);
 
   let motion: Motion;
   let box: ArtworkBox;
@@ -76,14 +89,15 @@ async function renderClip(slide: StillDuoSlide, output: string) {
   }
   const frame = motionFrame(rgb.data, motion, box);
   const steps = motion === 'closing' ? 36 : 60;
-  async function* frames() {
+  await writeClip(async write => {
+    const output = Buffer.allocUnsafe(rgb.data.length);
     for (let n = 0; n <= steps; n++) {
-      yield frame(n / steps);
+      // Reuse the buffer only after FFmpeg's stdin has finished using it.
+      await write(frame(n / steps, output));
       // Keep the HTTP server responsive while each 1080x1350 frame is painted.
       await pause();
     }
-  }
-  await writeClip(frames(), steps + 1);
+  }, steps + 1);
 }
 
 async function renderReel(slides: StillDuoSlide[], output: string) {

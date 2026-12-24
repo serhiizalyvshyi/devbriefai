@@ -45,8 +45,7 @@ function paper(rgb: Buffer, box: ArtworkBox) {
 
 // A small center crop eases back to the complete, uncropped screenshot.
 // Bilinear sampling avoids judder in fine UI details and leaves the caption fixed.
-function camera(rgb: Buffer, box: ArtworkBox, t: number) {
-  const out = Buffer.from(rgb);
+function camera(rgb: Buffer, box: ArtworkBox, t: number, out: Buffer) {
   const scale = 1 - 0.048 * (1 - ease(t));
   const { left, top, width, height } = box;
   for (let y = 0; y < height; y++) {
@@ -97,7 +96,14 @@ export function motionFrame(rgb: Buffer, motion: Motion, area: ArtworkBox) {
       width < 2 || height < 2 || left < 0 || top < 0 || left + width > WIDTH || top + height > HEIGHT) {
     throw new Error('Invalid slide dimensions');
   }
-  if (motion === 'screen') return (t: number) => t >= 1 ? rgb : camera(rgb, area, t);
+  function copyFrame(output?: Buffer) {
+    const out = output ?? Buffer.allocUnsafe(rgb.length);
+    rgb.copy(out);
+    return out;
+  }
+  if (motion === 'screen') {
+    return (t: number, output?: Buffer) => t >= 1 ? rgb : camera(rgb, area, t, copyFrame(output));
+  }
 
   const base = paper(rgb, area);
   const code = motion === 'code' ? codeRows(rgb, area, base) : null;
@@ -132,9 +138,9 @@ export function motionFrame(rgb: Buffer, motion: Motion, area: ArtworkBox) {
     }
   }
   const fade = motion === 'code' ? 0.085 : motion === 'diagram' ? 0.30 : 0.17;
-  return (t: number) => {
+  return (t: number, output?: Buffer) => {
     if (t >= 1) return rgb;
-    const out = Buffer.from(rgb);
+    const out = copyFrame(output);
     for (let y = 0, j = 0; y < height; y++) {
       let i = ((y + top) * WIDTH + left) * 3;
       for (let x = 0; x < width; x++, j++, i += 3) {
