@@ -14,7 +14,7 @@ The cover places distinct brand marks next to the mascot. The renderer matches t
 
 The article title determines the palette. Light and dark slides alternate through the closing card. Set `TELEGRAM_CHAT_ID` to a public handle or supply `TELEGRAM_PUBLIC_URL` as a public t.me link to show the address beneath a folded paper plane. Without a valid handle, the slide invites readers to save and share the brief.
 
-The [source audit](SOURCE-AUDIT.md) covers the three editorial topics and feed checks. In Sources, **Select visual feeds** restores the shortlist. With Instagram selected, **Reload articles** checks up to 24 pages in batches of three, rotating among feeds. Within each age group (last week, last month, older, undated), stories with six or more distinct images get priority. Use **Only load stories with 6+ article images** to exclude short candidates on the next reload. Without this filter, stories with two to five pictures can fill the queue. The image count is a technical check before semantic matching. Selecting only Threads or Telegram bypasses the visual checks.
+In **Sources**, **Select curated feeds** restores the eight built-in feeds for AI, agents and software development. **Reload articles** lists unused stories published in the last seven days, newest first. With Instagram selected, it checks up to 24 recent pages in batches of three and keeps stories with at least two usable article images. Use **Only load stories with 6+ article images** to raise the minimum on the next reload. The image count is checked before semantic matching.
 
 The backend gives the caption writer figure descriptions and nearby passages from the article. A separate request matches screenshots, diagrams, charts and product images to specific points. OpenAI and Gemini receive up to eight small JPEG previews. DeepSeek uses text descriptions and excerpts. Even with the six-image filter, only relevant illustrations become slides. If fewer than two images match, the generation request stops before replacing drafts. The scheduler skips such stories and moves on.
 
@@ -22,9 +22,7 @@ The renderer preserves image proportions and places the brand, article source an
 
 ### Animated export
 
-New Instagram drafts automatically render as swipeable video carousels (70% target) or Reels (30% target). Both manual and scheduled generation use the same rule. The caption request classifies the story. Technical explainers favor carousels, major announcements favor Reels, and other posts follow the nearest 30% target. If the classification is missing, the title and types of illustrations guide the choice.
-
-The mix counts existing Instagram posts in those two video formats, including drafts and published posts. Photos are excluded. Manual overrides and deletions affect subsequent choices. Regenerating an article preserves its selected format and soundtrack. The ratio applies to generated videos. What you approve and publish can change the final mix.
+New Instagram drafts render as Reels in both manual and scheduled generation. Regenerating an article preserves its selected format and soundtrack.
 
 In **Drafts**, you can change the format before approval. Switching formats saves the text in the editor.
 

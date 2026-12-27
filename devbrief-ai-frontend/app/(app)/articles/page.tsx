@@ -29,7 +29,7 @@ export default function ArticlesPage() {
       <PageHeader
         eyebrow="Step 2"
         title="Articles"
-        description="Reload unused stories from selected sources, score them, then generate drafts."
+        description="Find unused stories from the last 7 days, newest first."
         actions={
           <>
             <Link
@@ -89,8 +89,7 @@ export default function ArticlesPage() {
           )}
           {dashboard.selectedPlatforms.includes('INSTAGRAM') && (
             <p className="mt-3 text-sm text-muted-foreground">
-              Instagram targets 70% swipeable video carousels and 30% Reels.
-              Technical guides favor carousels and major announcements favor Reels. Change the format in Drafts.
+              Instagram creates a Reel by default using images from the article. You can change the format in Drafts.
             </p>
           )}
           {dashboard.selectedPlatforms.length === 0 && (

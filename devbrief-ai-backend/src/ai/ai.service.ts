@@ -5,6 +5,8 @@ import { access, mkdir, writeFile } from 'fs/promises';
 import { join } from 'path';
 import axios from 'axios';
 import { PrismaService } from '../config/prisma.service';
+import { ARTICLE_MAX_AGE_DAYS, newestArticles, publicationWindow } from '../news/article-freshness';
+import { RETIRED_SOURCE_NAMES, searchableSource } from '../sources/default-sources';
 import {
   SCORE_SYSTEM,
   postPrompt,
@@ -30,7 +32,6 @@ import { resolveStillHeadline, renderStillWithSourceBadge } from './still-overla
 import { enrichSceneWithTopicMotif } from './topic-scene-motifs';
 import { createInstagramCarousel, NoArticleVisuals, requireArticleImages } from './instagram-frames';
 import { setInstagramFormat } from './instagram-video';
-import { chooseInstagramFormat } from './instagram-format';
 import { parseStillDuo, type StillDuo } from './still-duo';
 import {
   TIKTOK_SLIDE_COUNT,
@@ -137,8 +138,12 @@ export class AiService {
 
   async scoreNew() {
     const articles = await this.prisma.article.findMany({
-      where: { status: 'NEW', source: { enabled: true } },
-      orderBy: { fetchedAt: 'desc' },
+      where: {
+        status: 'NEW',
+        source: { ...searchableSource, enabled: true },
+        publishedAt: publicationWindow(),
+      },
+      orderBy: newestArticles,
       take: 30,
       include: { source: true },
     });
@@ -262,8 +267,13 @@ export class AiService {
 
   async generateDrafts() {
     const articles = await this.prisma.article.findMany({
-      where: { status: 'SELECTED', source: { enabled: true }, posts: { none: {} } },
-      orderBy: { fetchedAt: 'desc' },
+      where: {
+        status: 'SELECTED',
+        source: { ...searchableSource, enabled: true },
+        publishedAt: publicationWindow(),
+        posts: { none: {} },
+      },
+      orderBy: newestArticles,
       take: 10,
       include: { source: true },
     });
@@ -309,6 +319,20 @@ export class AiService {
     });
     if (!article) throw new NotFoundException('Article not found');
 
+    const existing = await this.prisma.post.findMany({
+      where: { articleId, platform: { in: platforms } },
+      select: { platform: true, status: true, carouselJson: true },
+    });
+    if (!existing.length && !progress?.text && !progress?.instagram) {
+      const { gte, lte } = publicationWindow();
+      if (!article.publishedAt || article.publishedAt < gte || article.publishedAt > lte ||
+          RETIRED_SOURCE_NAMES.includes(article.source.name)) {
+        throw new HttpException(
+          `Reload articles and choose a story published in the last ${ARTICLE_MAX_AGE_DAYS} days from an active source.`, 409,
+        );
+      }
+    }
+
     const { duplicate } = await this.rejectIfDuplicateTopic(article);
     if (duplicate) {
       await this.prisma.article.update({
@@ -324,10 +348,6 @@ export class AiService {
       );
     }
 
-    const existing = await this.prisma.post.findMany({
-      where: { articleId, platform: { in: platforms } },
-      select: { platform: true, status: true, carouselJson: true },
-    });
     const publishedSet = new Set(existing.filter(post => post.status === 'PUBLISHED' || post.status === 'PUBLISHING').map(post => post.platform));
     const platformsToWrite = platforms.filter((platform) => !publishedSet.has(platform));
     if (!platformsToWrite.length) {
@@ -386,17 +406,7 @@ export class AiService {
         articleTitle: article.title, summary: article.summary,
         source: article.source.name, articleUrl: article.url, candidates,
       });
-      let format = checkpoint?.format ?? saved?.format;
-      if (!format) {
-        const count = (value: 'videos' | 'reel') => this.prisma.post.count({
-          where: {
-            platform: 'INSTAGRAM',
-            carouselJson: { path: ['format'], equals: value },
-          },
-        });
-        const [videos, reels] = await Promise.all([count('videos'), count('reel')]);
-        format = chooseInstagramFormat({ videos, reels }, result.instagramStoryType, article.title, slides);
-      }
+      const format = checkpoint?.format ?? saved?.format ?? 'reel';
       this.logger.log(`Rendering Instagram ${format} for article ${articleId} (${slides.slides.length} slides)`);
       await progress?.saveInstagram({ ...slides, format });
       carousel = await setInstagramFormat(slides, format, progress?.saveInstagram);

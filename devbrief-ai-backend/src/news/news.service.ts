@@ -5,30 +5,21 @@ import { DomUtils, parseDocument } from 'htmlparser2';
 import { loadArticleImages, MIN_ARTICLE_IMAGES } from '../ai/article-images';
 import { LONG_CAROUSEL_IMAGES } from '../ai/instagram-limits';
 import { PrismaService } from '../config/prisma.service';
+import { searchableSource } from '../sources/default-sources';
+import { ARTICLE_MAX_AGE_DAYS, newestArticles, publicationWindow } from './article-freshness';
 
-type Story = { url: string; publishedAt?: Date | null };
+const NON_EDITORIAL_TITLE = /\b(?:sponsored post|partner content|deals of the day|weekly roundup|monthly newsletter)\b/i;
 
-function ageBand(article: Story, now: number) {
-  if (!article.publishedAt) return 3;
-  const days = (now - article.publishedAt.getTime()) / 86400000;
-  return days <= 7 ? 0 : days <= 30 ? 1 : 2;
-}
-
-async function visualStories<T extends Story>(stories: T[], limit: number, longOnly = false, rank = true) {
+async function visualStories<T extends { url: string }>(stories: T[], limit: number, longOnly = false) {
   const selected: (T & { imageCount: number })[] = [];
-  const now = Date.now();
   const minimum = longOnly ? LONG_CAROUSEL_IMAGES : MIN_ARTICLE_IMAGES;
-  for (let i = 0; i < stories.length; i += 3) {
+  for (let i = 0; i < stories.length && selected.length < limit; i += 3) {
     const batch = await Promise.all(stories.slice(i, i + 3).map(async article => {
       const images = await loadArticleImages(article.url).catch(() => []);
       return { ...article, imageCount: images.length };
     }));
     selected.push(...batch.filter(article => article.imageCount >= minimum));
-    if (selected.filter(article => article.imageCount >= LONG_CAROUSEL_IMAGES).length >= limit) break;
-    if (selected.length >= limit && Date.now() - now >= 15000) break;
   }
-  if (rank) selected.sort((a, b) => ageBand(a, now) - ageBand(b, now) ||
-    Number(b.imageCount >= LONG_CAROUSEL_IMAGES) - Number(a.imageCount >= LONG_CAROUSEL_IMAGES));
   return selected.slice(0, limit);
 }
 
@@ -42,6 +33,7 @@ export class NewsService {
   async ingest(sourceIds: string[] = []) {
     const sources = await this.prisma.source.findMany({
       where: {
+        ...searchableSource,
         rssUrl: { not: null },
         ...(sourceIds.length ? { id: { in: sourceIds } } : { enabled: true }),
       },
@@ -60,6 +52,7 @@ export class NewsService {
 
     const newIds: string[] = [];
     const maxPerSource = Number(process.env.MAX_ARTICLES_PER_RUN || 20);
+    const { gte: oldest, lte: newest } = publicationWindow();
 
     const ingestFeed = async (source: typeof sources[number]) => {
       if (!source.rssUrl) return;
@@ -76,10 +69,12 @@ export class NewsService {
 
         const rows = [];
         for (const item of items) {
-          if (rows.length >= maxPerSource) break;
           const title = this.text(item.title);
           const url = this.link(item.link);
-          if (!title || !/^https?:\/\//i.test(url)) continue;
+          if (!title || NON_EDITORIAL_TITLE.test(title) || !/^https?:\/\//i.test(url)) continue;
+
+          const timestamp = Date.parse(this.text(item.pubDate || item.published || item['dc:date']));
+          if (!Number.isFinite(timestamp) || timestamp < oldest.getTime() || timestamp > newest.getTime()) continue;
 
           const summary = this.text(item.description || item.summary || item.content);
           // Prefer full RSS body when present so IG thesis bullets have more source material.
@@ -90,16 +85,16 @@ export class NewsService {
             longBody && longBody.length > (summary?.length || 0)
               ? longBody.slice(0, 20000)
               : null;
-          const timestamp = Date.parse(item.pubDate || item.published || item.updated || item['dc:date']);
-          if (timestamp > Date.now()) continue;
           rows.push({
             sourceId: source.id, title, url, summary: summary?.slice(0, 12000) || null,
-            content, publishedAt: Number.isFinite(timestamp) ? new Date(timestamp) : null,
+            content, publishedAt: new Date(timestamp),
           });
         }
         if (rows.length) {
           const inserted = await this.prisma.article.createManyAndReturn({
-            data: rows, skipDuplicates: true, select: { id: true },
+            data: rows.sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime()).slice(0, maxPerSource),
+            skipDuplicates: true,
+            select: { id: true },
           });
           newIds.push(...inserted.map(row => row.id));
         }
@@ -114,7 +109,7 @@ export class NewsService {
     const articles = newIds.length
       ? await this.prisma.article.findMany({
           where: { id: { in: newIds } },
-          orderBy: { fetchedAt: 'desc' },
+          orderBy: newestArticles,
           include: { source: true },
         })
       : [];
@@ -125,7 +120,7 @@ export class NewsService {
   async list(limit = 50) {
     return this.prisma.article.findMany({
       take: limit,
-      orderBy: [{ publishedAt: 'desc' }, { fetchedAt: 'desc' }],
+      orderBy: newestArticles,
       include: { source: true },
     });
   }
@@ -135,52 +130,45 @@ export class NewsService {
     const articles = await this.prisma.article.findMany({
       where: {
         id: { in: ids },
+        source: searchableSource,
+        publishedAt: publicationWindow(),
         posts: { none: {} },
         status: { not: 'REJECTED' },
       },
+      orderBy: newestArticles,
       include: { source: true },
     });
-    const order = new Map(ids.map((id, index) => [id, index]));
-    articles.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
-    return visual ? visualStories(articles.slice(0, 5), 5, false, false) : articles;
+    return visual ? visualStories(articles, 5) : articles;
   }
 
   async listAvailable(limit = 5, excludeIds: string[] = [], sourceIds: string[] = [], visual = false, longOnly = false) {
     const baseWhere = {
       posts: { none: {} },
       status: { not: 'REJECTED' as const },
-      OR: [{ publishedAt: null }, { publishedAt: { lte: new Date() } }],
+      source: searchableSource,
+      publishedAt: publicationWindow(),
       ...(sourceIds.length ? { sourceId: { in: sourceIds } } : {}),
     };
 
-    let articles = await this.prisma.article.findMany({
+    const articles = await this.prisma.article.findMany({
       where: {
         ...baseWhere,
         ...(excludeIds.length ? { id: { notIn: excludeIds } } : {}),
       },
       take: visual ? 120 : limit,
-      orderBy: [{ publishedAt: { sort: 'desc', nulls: 'last' } }, { fetchedAt: 'desc' }],
+      orderBy: newestArticles,
       include: { source: true },
     });
 
     if (visual) {
-      // Give each feed a turn before checking more stories from a high-volume feed.
-      const seen = new Map<string, number>();
-      const now = Date.now();
-      const pool = articles.filter(article =>
-        !/\b(?:sponsored post|partner content|deals of the day|weekly roundup|monthly newsletter)\b/i.test(article.title)
-      ).map(article => {
-        const round = seen.get(article.sourceId) ?? 0;
-        seen.set(article.sourceId, round + 1);
-        return { article, round };
-      }).sort((a, b) => ageBand(a.article, now) - ageBand(b.article, now) || a.round - b.round).slice(0, 24);
-      return visualStories(pool.map(item => item.article), limit, longOnly);
+      const pool = articles.filter(article => !NON_EDITORIAL_TITLE.test(article.title)).slice(0, 24);
+      return visualStories(pool, limit, longOnly);
     }
     if (!articles.length && excludeIds.length) {
-      articles = await this.prisma.article.findMany({
+      return this.prisma.article.findMany({
         where: baseWhere,
         take: limit,
-        orderBy: [{ publishedAt: 'desc' }, { fetchedAt: 'desc' }],
+        orderBy: newestArticles,
         include: { source: true },
       });
     }
@@ -197,10 +185,10 @@ export class NewsService {
       return { articles: [], count: 0, message: ingestResult.message };
     }
     const articles = await this.listAvailable(limit, excludeIds, sourceIds, visual, longOnly);
-    if (visual && !articles.length) {
-      return { articles, count: 0, message: longOnly
-        ? 'No new stories with 6+ images. Try more visual feeds or turn off the 6+ filter.'
-        : 'No new stories with two usable images found. Try more sources or reload later.' };
+    if (!articles.length) {
+      const imageRequirement = visual ? (longOnly ? ' with 6+ usable images' : ' with at least two usable images') : '';
+      return { articles, count: 0,
+        message: `No unused stories from the last ${ARTICLE_MAX_AGE_DAYS} days${imageRequirement} in the selected sources.` };
     }
     return { articles, count: articles.length };
   }

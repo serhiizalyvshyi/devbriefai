@@ -85,7 +85,7 @@ export function SourcesPanel({
           </p>
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" disabled={locked} onClick={onSelectVisual}>
-              Select visual feeds ({sources.filter(source => source.topic).length})
+              Select curated feeds ({sources.filter(source => source.topic).length})
             </Button>
             <Button type="button" variant="secondary" size="sm" disabled={locked} onClick={onSelectAll}>
               Select all

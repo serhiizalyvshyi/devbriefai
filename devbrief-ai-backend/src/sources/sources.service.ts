@@ -1,7 +1,7 @@
 import { ConflictException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../config/prisma.service';
-import { DEFAULT_SOURCES, LONG_FORM_SOURCES, VISUAL_TOPICS } from './default-sources';
+import { DEFAULT_SOURCES, RETIRED_SOURCE_NAMES, searchableSource } from './default-sources';
 import { CreateSourceDto } from './dto/create-source.dto';
 import { UpdateSourceDto } from './dto/update-source.dto';
 
@@ -27,7 +27,7 @@ export class SourcesService implements OnModuleInit {
             name: source.name,
             url: source.url,
             rssUrl: source.rssUrl,
-            enabled: VISUAL_TOPICS.has(source.name),
+            enabled: true,
             priority: source.priority,
           },
         });
@@ -43,19 +43,24 @@ export class SourcesService implements OnModuleInit {
   }
 
   async list() {
-    const sources = await this.prisma.source.findMany({ orderBy: [{ priority: 'desc' }, { name: 'asc' }] });
-    return sources.map(source => ({
-      ...source, topic: VISUAL_TOPICS.get(source.name) ?? null,
-      focus: LONG_FORM_SOURCES.find(feed => feed.name === source.name)?.focus ?? null,
-    }))
+    const sources = await this.prisma.source.findMany({
+      where: searchableSource,
+      orderBy: [{ priority: 'desc' }, { name: 'asc' }],
+    });
+    return sources.map(source => {
+      const curated = DEFAULT_SOURCES.find(feed => feed.name === source.name);
+      return { ...source, topic: curated?.topic ?? null, focus: curated?.focus ?? null };
+    })
       .sort((a, b) => Number(Boolean(b.topic)) - Number(Boolean(a.topic)));
   }
 
   async create(dto: CreateSourceDto) {
+    const name = dto.name.trim();
+    this.checkSourceName(name);
     try {
       return await this.prisma.source.create({
         data: {
-          name: dto.name.trim(),
+          name,
           url: dto.url.trim(),
           rssUrl: dto.rssUrl?.trim() || null,
           enabled: dto.enabled ?? true,
@@ -72,11 +77,13 @@ export class SourcesService implements OnModuleInit {
 
   async update(id: string, dto: UpdateSourceDto) {
     await this.ensureExists(id);
+    const name = dto.name?.trim();
+    if (name !== undefined) this.checkSourceName(name);
     try {
       return await this.prisma.source.update({
         where: { id },
         data: {
-          ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+          ...(name !== undefined ? { name } : {}),
           ...(dto.url !== undefined ? { url: dto.url.trim() } : {}),
           ...(dto.rssUrl !== undefined ? { rssUrl: dto.rssUrl?.trim() || null } : {}),
           ...(dto.enabled !== undefined ? { enabled: dto.enabled } : {}),
@@ -102,6 +109,12 @@ export class SourcesService implements OnModuleInit {
     if (!unique.length) return { ok: true, deleted: 0 };
     const result = await this.prisma.source.deleteMany({ where: { id: { in: unique } } });
     return { ok: true, deleted: result.count };
+  }
+
+  private checkSourceName(name: string) {
+    if (RETIRED_SOURCE_NAMES.includes(name)) {
+      throw new ConflictException('This source name belongs to a retired feed. Choose a different name.');
+    }
   }
 
   private async ensureExists(id: string) {

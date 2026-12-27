@@ -22,7 +22,6 @@ import {
 import type { Article, AudioChoice, InstagramFormat, NewsSource, Post, PostPlatform } from "@/lib/types";
 
 const ARTICLE_LIMIT = 5;
-const DEFAULT_PLATFORMS: PostPlatform[] = ["TELEGRAM", "THREADS", "INSTAGRAM"];
 
 type DashboardContextValue = {
   sources: NewsSource[];
@@ -89,7 +88,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     null,
   );
   const [selectedPlatforms, setSelectedPlatforms] =
-    useState<PostPlatform[]>(DEFAULT_PLATFORMS);
+    useState<PostPlatform[]>(["INSTAGRAM"]);
   const [editorNotes, setEditorNotes] = useState("");
   const [booting, setBooting] = useState(true);
   const [busy, setBusy] = useState("");
@@ -126,7 +125,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     async function boot() {
       setBooting(true);
       try {
-        const platforms = readSelectedPlatforms(DEFAULT_PLATFORMS);
+        const platforms = readSelectedPlatforms();
         setSelectedPlatforms(platforms);
         const [nextSources, nextPosts] = await Promise.all([
           api.listSources(),
@@ -141,10 +140,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         );
         const visual = nextSources.filter(s => s.enabled && s.topic && s.rssUrl);
         const defaults = visual.map(s => s.id);
-        const previous = visual.filter(s => !s.focus).map(s => s.id);
-        const restored = readSelectedSourceIds(defaults, previous).filter((id) =>
-          validIds.has(id),
-        );
+        const restored = readSelectedSourceIds(defaults, validIds);
         setSelectedSourceIds(restored);
         writeSelectedSourceIds(restored);
 
@@ -208,10 +204,9 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         setHint("Select at least one source on the Sources page, then reload.");
         return;
       }
-      const excludeIds = articles.map((article) => article.id);
       const data = await api.reloadArticles(
         ARTICLE_LIMIT,
-        excludeIds,
+        [],
         selectedSourceIds,
         selectedPlatforms.includes("INSTAGRAM"),
         longOnly,
@@ -222,15 +217,8 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         setHint(data.message);
         return;
       }
-      const sameAsBefore =
-        data.articles.length === excludeIds.length &&
-        data.articles.every((article) => excludeIds.includes(article.id));
       setHint(
-        !data.count
-          ? "No unused articles found in the selected sources."
-          : sameAsBefore
-            ? `Still the same ${data.count} unused article(s) — no other unused stories yet.`
-            : `Loaded ${data.count} unused article(s) from selected sources.`,
+        `Showing the latest ${data.count} unused article(s) from selected sources.`,
       );
       await loadPosts();
     });

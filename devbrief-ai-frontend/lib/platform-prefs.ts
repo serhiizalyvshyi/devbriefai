@@ -3,7 +3,7 @@ import type { PostPlatform } from '@/lib/types';
 export const PLATFORM_PREFS_KEY = 'devbrief-selected-platforms';
 
 const ALL: PostPlatform[] = ['TELEGRAM', 'THREADS', 'INSTAGRAM', 'TIKTOK'];
-const DEFAULT_SELECTED: PostPlatform[] = ['TELEGRAM', 'THREADS', 'INSTAGRAM'];
+const DEFAULT_SELECTED: PostPlatform[] = ['INSTAGRAM'];
 
 export function readSelectedPlatforms(fallback: PostPlatform[] = DEFAULT_SELECTED): PostPlatform[] {
   if (typeof window === 'undefined') return fallback;

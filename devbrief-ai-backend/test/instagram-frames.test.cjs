@@ -16,47 +16,20 @@ const settings = require('../src/ai/providers/settings');
 const articleUrl = 'https://example.org/news/story';
 const heroUrl = 'https://example.org/hero.png';
 
-test('Instagram mix reaches seven carousels and three Reels per ten even for uneven topics', () => {
-  const { chooseInstagramFormat } = require('../src/ai/instagram-format');
-  const slides = { slides: [] };
-  for (const sequence of [['explainer'], ['announcement'], ['other'], ['announcement', 'explainer', 'other']]) {
-    const mix = { videos: 0, reels: 0 };
-    for (let i = 0; i < 100; i++) {
-      const choice = chooseInstagramFormat(mix, sequence[i % sequence.length], 'Story', slides);
-      mix[choice === 'videos' ? 'videos' : 'reels']++;
-      if ((i + 1) % 10 === 0) assert.equal(mix.reels, 3 * (i + 1) / 10);
-    }
-  }
-  assert.equal(chooseInstagramFormat({ videos: 0, reels: 0 }, 'announcement', 'New model', slides), 'reel');
-  assert.equal(chooseInstagramFormat({ videos: 0, reels: 0 }, 'explainer', 'Code', slides), 'videos');
-  assert.equal(chooseInstagramFormat({ videos: 0, reels: 0 }, undefined, 'Introducing Nova', slides), 'reel');
-  const technical = { slides: [{ illustration: { motion: 'code' } }, { illustration: { motion: 'chart' } }] };
-  assert.equal(chooseInstagramFormat({ videos: 2, reels: 0 }, undefined, 'Performance', technical), 'videos');
-  assert.equal(chooseInstagramFormat({ videos: 2, reels: 5 }, 'announcement', 'Launch', slides), 'videos');
-  assert.equal(chooseInstagramFormat({ videos: 7, reels: 0 }, 'explainer', 'Code', slides), 'reel');
-});
-
-test('Instagram mix renders before saving, counts Instagram videos only and retains manual choices on regeneration', async t => {
+test('Instagram renders new Reels before saving and retains manual formats on regeneration', async t => {
   const { AiService } = require('../src/ai/ai.service');
   const frames = require('../src/ai/instagram-frames');
   const video = require('../src/ai/instagram-video');
   const articles = new Map();
   const posts = new Map();
-  const formats = [];
-  let story = 'explainer';
   let fail = false;
-  t.mock.method(provider, 'completeJson', async (system, user) => {
-    assert.match(system, /instagramStoryType/);
-    assert.match(user, /"announcement"/);
-    return { instagram: 'Draft', instagramStoryType: story };
-  });
+  t.mock.method(provider, 'completeJson', async () => ({ instagram: 'Draft' }));
   t.mock.method(frames, 'requireArticleImages', async () => []);
   t.mock.method(frames, 'createInstagramCarousel', async () => ({
     kind: 'STILL_DUO', slides: [{ role: 'hero', imageUrl: heroUrl }, { role: 'textFrame', imageUrl: heroUrl }],
   }));
   t.mock.method(video, 'setInstagramFormat', async (duo, format) => {
     if (fail) throw new Error('Encoding failed');
-    formats.push(format);
     return { ...duo, format, slides: duo.slides.map(s => ({ ...s, videoUrl: 'clip.mp4' })),
       ...(format === 'reel' ? { reelUrl: 'reel.mp4' } : {}) };
   });
@@ -66,11 +39,6 @@ test('Instagram mix renders before saving, counts Instagram videos only and reta
     },
     post: {
       findMany: async ({ where }) => posts.has(where.articleId) ? [posts.get(where.articleId)] : [],
-      count: async ({ where }) => {
-        assert.equal(where.platform, 'INSTAGRAM');
-        assert.deepEqual(where.carouselJson.path, ['format']);
-        return [...posts.values()].filter(p => p.carouselJson.format === where.carouselJson.equals).length;
-      },
       deleteMany: async ({ where }) => posts.delete(where.articleId),
       create: async ({ data }) => { posts.set(data.articleId, data); return data; },
     },
@@ -78,15 +46,15 @@ test('Instagram mix renders before saving, counts Instagram videos only and reta
   };
   const service = new AiService(db);
   const generate = id => service.generateForArticle(id, '', ['INSTAGRAM']);
-  for (let i = 0; i < 10; i++) {
-    const id = String(i);
-    articles.set(id, { id, title: 'Story ' + i, source: { name: 'Example' }, url: articleUrl });
-    story = [1, 4, 7].includes(i) ? 'announcement' : 'explainer';
+  for (const [id, title] of [['0', 'How to use the tool'], ['1', 'Introducing a new model']]) {
+    articles.set(id, { id, title, source: { name: 'Example' }, url: articleUrl, publishedAt: new Date() });
     const [post] = await generate(id);
-    assert.equal(post.carouselJson.format, story === 'announcement' ? 'reel' : 'videos');
-    assert.ok(post.carouselJson.slides.every(s => s.videoUrl));
+    assert.equal(post.carouselJson.format, 'reel');
+    assert.equal(post.carouselJson.reelUrl, 'reel.mp4');
   }
-  assert.equal(formats.filter(f => f === 'reel').length, 3);
+  articles.set('old', { id: 'old', title: 'Old story', source: { name: 'Example' }, url: articleUrl,
+    publishedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000) });
+  await assert.rejects(generate('old'), /published in the last 7 days/);
   const audio = { id: '54321', title: 'Flow', artist: 'Artist', type: 'music', durationMs: 90000, volume: 32 };
   posts.get('1').carouselJson.reelAudio = audio;
   const [updated] = await generate('1');
@@ -363,27 +331,27 @@ test('carousel colors alternate through the closing card with readable text on b
   }
 });
 
-test('fresh catalogs enable the selected feeds across all three topics', async () => {
+test('the curated catalog enables eight feeds and hides retired ones without deleting them', async () => {
   const { SourcesService } = require('../src/sources/sources.service');
-  const rows = [];
+  const rows = [{ name: 'Windows Latest', enabled: true }, { name: 'Custom', enabled: true }];
   const sources = new SourcesService({ source: {
     findUnique: async ({ where }) => rows.find(s => s.name === where.name),
     create: async ({ data }) => rows.push(data),
-    findMany: async () => rows,
+    findMany: async ({ where }) => rows.filter(s => !where.name.notIn.includes(s.name)),
   } });
   await sources.ensureDefaultSources();
-  const selected = (await sources.list()).filter(s => s.enabled);
-  assert.equal(selected.length, 27);
-  assert.equal(selected.filter(s => s.focus).length, 15);
-  assert.ok(selected.some(s => s.name === "It's FOSS Apps" && s.topic === 'Coding' &&
-    s.rssUrl === 'https://itsfoss.com/tag/apps/rss/'));
+  const listed = await sources.list();
+  const selected = listed.filter(s => s.enabled && s.topic);
+  assert.equal(selected.length, 8);
+  assert.ok(selected.every(s => s.focus));
+  assert.ok(selected.some(s => s.name === 'LangChain Blog'));
+  assert.ok(selected.some(s => s.name === 'GitHub Blog'));
+  assert.ok(listed.some(s => s.name === 'Custom'));
+  assert.ok(!listed.some(s => s.name === 'Windows Latest'));
+  assert.ok(rows.some(s => s.name === 'Windows Latest'));
   assert.equal(new Set(selected.map(s => s.rssUrl)).size, selected.length);
   await sources.ensureDefaultSources();
-  assert.equal((await sources.list()).filter(s => s.enabled).length, selected.length);
-  for (const topic of ['AI', 'Coding', 'Tech news']) {
-    assert.equal(selected.filter(s => s.topic === topic && !s.focus).length, 4);
-    assert.ok(selected.some(s => s.topic === topic && s.focus));
-  }
+  assert.equal((await sources.list()).length, listed.length);
 });
 
 test('ingestion handles long encoded RSS bodies and ignores future Atom entries', async t => {
@@ -394,9 +362,10 @@ test('ingestion handles long encoded RSS bodies and ignores future Atom entries'
     article: { createManyAndReturn: async ({ data }) => { rows.push(...data); return []; } },
   });
   const body = '&lt;p&gt;Example &amp; test&lt;/p&gt;'.repeat(1200);
+  const published = new Date(Date.now() - 60_000).toISOString();
   t.mock.method(axios, 'get', async url => ({ data: url === 'one'
-    ? '<rss><channel><item><title>A &amp; B</title><link>https://a.test/</link><description>' + body + '</description></item></channel></rss>'
-    : '<feed><entry><title>Future</title><published>2099-01-01</published><link href="https://future.test/"/></entry><entry><title>Now</title><link rel="self" href="https://b.test/feed"/><link rel="alternate" href="https://b.test/post"/></entry></feed>',
+    ? `<rss><channel><item><title>A &amp; B</title><link>https://a.test/</link><pubDate>${published}</pubDate><description>${body}</description></item></channel></rss>`
+    : `<feed><entry><title>Future</title><published>2099-01-01</published><link href="https://future.test/"/></entry><entry><title>Now</title><published>${published}</published><link rel="self" href="https://b.test/feed"/><link rel="alternate" href="https://b.test/post"/></entry></feed>`,
   }));
   await news.ingest();
   assert.equal(rows.length, 2);
@@ -404,9 +373,9 @@ test('ingestion handles long encoded RSS bodies and ignores future Atom entries'
   assert.ok(rows.find(row => row.url === 'https://b.test/post'));
 });
 
-test('visual queue rotates sources, skips unavailable articles and keeps non-Instagram search independent', async t => {
+test('visual queue skips unavailable articles and keeps non-Instagram search independent', async t => {
   const { NewsService } = require('../src/news/news.service');
-  const stories = ['a1', 'a2', 'a3', 'b1', 'c1', 'd1'].map(url => ({ url, sourceId: url[0] }));
+  const stories = ['a1', 'c1', 'a2', 'a3', 'b1', 'd1'].map(url => ({ url, sourceId: url[0] }));
   const news = new NewsService({ article: { findMany: async () => stories } });
   const calls = t.mock.method(require('../src/ai/article-images'), 'loadArticleImages', async url => {
     if (url === 'c1') throw Error('unavailable');
@@ -415,20 +384,25 @@ test('visual queue rotates sources, skips unavailable articles and keeps non-Ins
   assert.equal((await news.listAvailable(6)).length, 6);
   assert.equal(calls.mock.callCount(), 0);
   const result = await news.listAvailable(3, [], [], true);
-  assert.deepEqual(result.map(row => row.url), ['b1', 'd1', 'a2']);
+  assert.deepEqual(result.map(row => row.url), ['a2', 'a3', 'b1']);
   assert.ok(result.every(row => row.imageCount === 3));
 });
 
-test('visual queue looks past short posts, prioritizes recent long stories and supports strict filtering', async t => {
+test('visual queue preserves publication order and the optional six-image minimum', async t => {
   const { NewsService } = require('../src/news/news.service');
   const rows = [2, 4, 6, 8, 7].map((count, i) => ({
     url: String(count), sourceId: String(i), publishedAt: new Date(Date.now() - (i === 4 ? 40 : 1) * 86400000),
   }));
-  const news = new NewsService({ article: { findMany: async () => rows } });
+  const news = new NewsService({ article: { findMany: async ({ where, orderBy }) => {
+    const { gte, lte } = where.publishedAt;
+    assert.equal(lte - gte, 7 * 86400000);
+    assert.deepEqual(orderBy[0], { publishedAt: { sort: 'desc', nulls: 'last' } });
+    return rows.filter(row => row.publishedAt >= gte && row.publishedAt <= lte);
+  } } });
   t.mock.method(require('../src/ai/article-images'), 'loadArticleImages', async url => Array(Number(url)).fill(null));
-  assert.deepEqual((await news.listAvailable(2, [], [], true)).map(a => a.imageCount), [6, 8]);
-  assert.deepEqual((await news.listAvailable(4, [], [], true)).map(a => a.imageCount), [6, 8, 2, 4]);
-  assert.deepEqual((await news.listAvailable(5, [], [], true, true)).map(a => a.imageCount), [6, 8, 7]);
+  assert.deepEqual((await news.listAvailable(2, [], [], true)).map(a => a.imageCount), [2, 4]);
+  assert.deepEqual((await news.listAvailable(4, [], [], true)).map(a => a.imageCount), [2, 4, 6, 8]);
+  assert.deepEqual((await news.listAvailable(5, [], [], true, true)).map(a => a.imageCount), [6, 8]);
 });
 
 test('extracts article figures from blog bodies instead of sidebar articles and utility CSS', () => {
@@ -464,7 +438,7 @@ test('a rejected story cannot erase existing drafts or trigger paid generation',
   t.mock.method(require('../src/ai/article-images'), 'loadArticleImages', async () => [{}]);
   const service = new AiService({
     article: { findUnique: async () => ({ id: 'existing', title: 'Story', url: articleUrl }), findMany: async () => [] },
-    post: { findMany: async () => [] },
+    post: { findMany: async () => [{ platform: 'INSTAGRAM', status: 'DRAFT' }] },
     $transaction: async () => assert.fail('Unexpected draft replacement'),
   });
   await assert.rejects(service.generateForArticle('existing', '', ['INSTAGRAM']), /at least two/);
